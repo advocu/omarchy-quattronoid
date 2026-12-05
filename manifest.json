@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.advocu.quattronoid",
+  "name": "QuattroNoid",
+  "version": "0.2.0",
+  "author": "Suyash Verma",
+  "license": "MIT",
+  "description": "Retro neon brick-breaker for omarchy-shell with 12 original rounds, deterministic physics, and local top-10 high scores.",
+  "kinds": [
+    "panel",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Panel.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "QuattroNoid",
+    "description": "Bar icon that toggles QuattroNoid",
+    "category": "Fun",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
