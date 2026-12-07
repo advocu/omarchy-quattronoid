@@ -106,11 +106,13 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   const panel = readText("Panel.qml");
   assert(!panel.includes("Frame" + "Animation"), "Panel.qml must not use FrameAnimation");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c3",
+    "quattronoid: build 0.2.0-c4",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
-    "quattronoid: life lost"
+    "quattronoid: life lost",
+    "quattronoid: pause",
+    "quattronoid: resume"
   ];
   for (const s of proofLogs) {
     assert(panel.includes(s), `Panel.qml missing proof log: ${s}`);
@@ -132,9 +134,9 @@ check("rounds validation", () => {
     let breakable = 0;
     for (const row of r.rows) {
       assert(row.length === 12, `round ${i} row length !== 12`);
-      assert(/^[.129]{12}$/.test(row), `round ${i} invalid chars in row: ${row}`);
+      assert(/^[.1239]{12}$/.test(row), `round ${i} invalid chars in row: ${row}`);
       for (const ch of row) {
-        if (ch === "1" || ch === "2") breakable++;
+        if (ch === "1" || ch === "2" || ch === "3") breakable++;
       }
     }
     assert(breakable >= 1, `round ${i} has no breakable bricks`);
@@ -262,6 +264,207 @@ check("sim (g) mouse-only play 60s", () => {
     assert(!ev.lifeLost, "life lost during mouse-only tracking");
   }
   assert(g.lives === startLives, `expected ${startLives} lives, got ${g.lives}`);
+});
+
+// 4h. Brick roles (hits, points, steel exclusion)
+check("sim (h) brick roles & scoring", () => {
+  const g = Noid.newGame(7);
+  g.mode = "play";
+  g.bricks = [
+    { x: 100, y: 100, w: 36, h: 14, row: 0, col: 0, type: 1, hp: 1, maxHp: 1, points: 50, alive: true },
+    { x: 140, y: 100, w: 36, h: 14, row: 0, col: 1, type: 2, hp: 2, maxHp: 2, points: 100, alive: true },
+    { x: 180, y: 100, w: 36, h: 14, row: 0, col: 2, type: 3, hp: 3, maxHp: 3, points: 200, alive: true },
+    { x: 220, y: 100, w: 36, h: 14, row: 0, col: 3, type: 9, hp: 999999, maxHp: 999999, points: 0, alive: true }
+  ];
+
+  function hitBrick(bx, by) {
+    g.ballX = bx;
+    g.ballY = by + 14 + Noid.BALL_R - 1;
+    g.vx = 20;
+    g.vy = -300;
+    return Noid.step(g, 1 / 240, { left: false, right: false, targetX: null });
+  }
+
+  // Steel hit: 0 pts, never breaks
+  hitBrick(238, 100);
+  assert(g.bricks[3].alive && g.score === 0, "steel should not break or score");
+
+  // Armored (3 hits): 10 + 10 + 200
+  hitBrick(198, 100);
+  assert(g.bricks[2].alive && g.bricks[2].hp === 2 && g.score === 10, "armored hit 1");
+  hitBrick(198, 100);
+  assert(g.bricks[2].alive && g.bricks[2].hp === 1 && g.score === 20, "armored hit 2");
+  hitBrick(198, 100);
+  assert(!g.bricks[2].alive && g.score === 220, "armored hit 3");
+
+  // Tough (2 hits): 10 + 100
+  hitBrick(158, 100);
+  assert(g.bricks[1].alive && g.bricks[1].hp === 1 && g.score === 230, "tough hit 1");
+  hitBrick(158, 100);
+  assert(!g.bricks[1].alive && g.score === 330, "tough hit 2");
+
+  // Normal (1 hit): +50 -> clears round even though steel is alive
+  const ev = hitBrick(118, 100);
+  assert(ev.roundCleared && g.round === 2 && g.score === 380, "normal hit should clear round despite steel");
+});
+
+// 4i. Stress test (>= 100,000 contacts, seeded mulberry32)
+check("sim (i) physics stress >= 100k contacts", () => {
+  function mulberry32(a) {
+    return function() {
+      let t = (a += 0x6d2b79f5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rng = mulberry32(0x20261207);
+  const tStart = Date.now();
+  const minVySin = Math.sin((Noid.MIN_VY_DEG * Math.PI) / 180);
+
+  let paddleContacts = 0;
+  let brickContacts = 0;
+  let wallContacts = 0;
+  let totalContacts = 0;
+  let lastPaddleHitTime = -1;
+  let simTime = 0;
+  let trial = 0;
+
+  while (totalContacts < 100000) {
+    trial++;
+    const g = Noid.newGame(trial);
+    g.round = 1 + (trial % 12);
+    const layout = Noid.buildBricks(g.round);
+    g.bricks = layout.bricks;
+    g.speed = Noid.BASE_SPEED + rng() * (Noid.MAX_SPEED - Noid.BASE_SPEED);
+    g.mode = "play";
+
+    // Aim right at interesting targets: paddle caps/middle, brick corners/edges, side walls, top wall
+    const scenario = trial % 4;
+    if (scenario === 0) {
+      // Paddle cap or middle
+      const offset = (rng() * 2 - 1) * (Noid.PADDLE_W / 2 + 2);
+      g.paddleX = Noid.clamp(120 + rng() * 240, Noid.PADDLE_W / 2, Noid.FIELD_W - Noid.PADDLE_W / 2);
+      g.ballX = Noid.clamp(g.paddleX + offset, Noid.BALL_R + 1, Noid.FIELD_W - Noid.BALL_R - 1);
+      g.ballY = Noid.PADDLE_Y - 10;
+      const ang = (rng() * 1.4 - 0.7);
+      g.vx = g.speed * Math.sin(ang);
+      g.vy = Math.abs(g.speed * Math.cos(ang));
+    } else if (scenario === 1 && g.bricks.length > 0) {
+      // Aim at a brick corner/edge from right outside that brick
+      const b = g.bricks[Math.floor(rng() * g.bricks.length)];
+      const fromAbove = rng() < 0.3;
+      const tx = b.x + (rng() < 0.5 ? 0 : b.w);
+      const ty = fromAbove ? b.y : (b.y + b.h);
+      g.ballX = Noid.clamp(tx + (rng() * 8 - 4), Noid.BALL_R + 2, Noid.FIELD_W - Noid.BALL_R - 2);
+      g.ballY = fromAbove ? (b.y - Noid.BALL_R - 3) : (b.y + b.h + Noid.BALL_R + 3);
+      // Ensure spawn doesn't start inside another brick
+      let clear = true;
+      for (let bi = 0; bi < g.bricks.length; bi++) {
+        const ob = g.bricks[bi];
+        if (!ob.alive) continue;
+        const cx = Noid.clamp(g.ballX, ob.x, ob.x + ob.w);
+        const cy = Noid.clamp(g.ballY, ob.y, ob.y + ob.h);
+        if ((g.ballX - cx) ** 2 + (g.ballY - cy) ** 2 < (Noid.BALL_R + 0.5) ** 2) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) {
+        g.ballY = fromAbove ? (Noid.BRICK_TOP - Noid.BALL_R - 3) : (Noid.BRICK_TOP + 6 * 18 + Noid.BALL_R + 3);
+      }
+      const dx = tx - g.ballX;
+      const dy = ty - g.ballY;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      g.vx = (dx / len) * g.speed;
+      g.vy = (dy / len) * g.speed;
+    } else if (scenario === 2) {
+      // Side wall near-horizontal / near-vertical
+      const leftWall = rng() < 0.5;
+      g.ballX = leftWall ? (Noid.BALL_R + 3) : (Noid.FIELD_W - Noid.BALL_R - 3);
+      g.ballY = rng() < 0.5 ? (18 + rng() * 30) : (260 + rng() * 200);
+      const deg = rng() < 0.5 ? (1 + rng() * 6) : (82 + rng() * 7);
+      const rad = (deg * Math.PI) / 180;
+      g.vx = (leftWall ? -1 : 1) * g.speed * Math.cos(rad);
+      g.vy = (rng() < 0.5 ? 1 : -1) * g.speed * Math.sin(rad);
+    } else {
+      // Top wall
+      g.ballX = Noid.BALL_R + 10 + rng() * (Noid.FIELD_W - 2 * Noid.BALL_R - 20);
+      g.ballY = Noid.BALL_R + 3;
+      const deg = rng() < 0.5 ? (1 + rng() * 6) : (20 + rng() * 60);
+      const rad = (deg * Math.PI) / 180;
+      g.vx = (rng() < 0.5 ? 1 : -1) * g.speed * Math.sin(rad);
+      g.vy = -g.speed * Math.cos(rad);
+    }
+    Noid.enforceVelocity(g);
+    lastPaddleHitTime = -1;
+    const lastBrickDmgTime = {};
+
+    const dt = 1 / 240;
+    assert(g.speed * dt <= Noid.BALL_R * 0.5, "single substep invariant violated");
+    for (let stepIdx = 0; stepIdx < 24 && totalContacts < 100000; stepIdx++) {
+      if (g.mode !== "play") break;
+      const prevX = g.ballX;
+      const prevY = g.ballY;
+      const ev = Noid.step(g, dt, { left: false, right: false, targetX: null });
+      simTime += dt;
+
+      assert(isFinite(g.ballX) && isFinite(g.ballY) && isFinite(g.vx) && isFinite(g.vy), "non-finite state");
+      if (g.mode === "play") {
+        assert(g.ballX >= Noid.BALL_R - 0.01 && g.ballX <= Noid.FIELD_W - Noid.BALL_R + 0.01, `ballX out of bounds: ${g.ballX}`);
+        assert(g.ballY >= Noid.BALL_R - 0.01, `ballY above top: ${g.ballY}`);
+        assert(g.ballX !== prevX || g.ballY !== prevY, "ball stuck at same position");
+      }
+
+      const spd = Math.sqrt(g.vx * g.vx + g.vy * g.vy);
+      assert(spd <= Noid.MAX_SPEED * 1.0001, `speed exceeded MAX_SPEED: ${spd}`);
+      assert(spd <= g.speed * 1.0001, `speed exceeded g.speed: ${spd} > ${g.speed}`);
+
+      if (ev.paddleContacts > 0) {
+        assert(g.vy < 0, "vy must be < 0 after paddle contact");
+        assert(g.ballY <= Noid.PADDLE_Y + Noid.PADDLE_H / 2, `paddle contact left ball below paddle centre: ${g.ballY}`);
+        if (lastPaddleHitTime >= 0) {
+          assert(simTime - lastPaddleHitTime >= Noid.PADDLE_COOLDOWN - 0.005, "double paddle contact within cooldown");
+        }
+        lastPaddleHitTime = simTime;
+      }
+
+      if (ev.brickContacts > 0 && ev.lastBrick) {
+        const lb = ev.lastBrick;
+        assert(g.vx * lb.nx + g.vy * lb.ny >= -1e-9, "velocity points into brick after contact");
+        const hb = g.bricks[lb.idx];
+        if (hb && hb.type !== 9) {
+          if (lastBrickDmgTime[lb.idx] !== undefined) {
+            assert(simTime - lastBrickDmgTime[lb.idx] >= 0.03 - 1e-9, `brick ${lb.idx} damaged twice within 0.03s`);
+          }
+          lastBrickDmgTime[lb.idx] = simTime;
+        }
+      }
+
+      if (ev.paddleContacts + ev.brickContacts + ev.wallContacts > 0 && g.mode === "play") {
+        assert(Math.abs(g.vy) >= g.speed * minVySin - 1e-6, `|vy| too small after bounce: ${g.vy}`);
+      }
+
+      for (let bi = 0; bi < g.bricks.length; bi++) {
+        const br = g.bricks[bi];
+        if (!br.alive) continue;
+        const cx = Noid.clamp(g.ballX, br.x, br.x + br.w);
+        const cy = Noid.clamp(g.ballY, br.y, br.y + br.h);
+        const dx = g.ballX - cx;
+        const dy = g.ballY - cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        assert(dist >= Noid.BALL_R - 0.5, `ball overlaps brick deeper than 0.5: dist=${dist}`);
+      }
+
+      paddleContacts += ev.paddleContacts;
+      brickContacts += ev.brickContacts;
+      wallContacts += ev.wallContacts;
+      totalContacts = paddleContacts + brickContacts + wallContacts;
+    }
+  }
+  const elapsedMs = Date.now() - tStart;
+  assert(elapsedMs < 90000, `stress test too slow: ${elapsedMs}ms`);
+  console.log(`STRESS: paddle=${paddleContacts} brick=${brickContacts} wall=${wallContacts} total=${totalContacts} elapsed=${elapsedMs}ms`);
 });
 
 console.log(`${passed}/${total} checks passed`);

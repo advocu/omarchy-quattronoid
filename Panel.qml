@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c3"
+  readonly property string buildTag: "0.2.0-c4"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c3
+    // quattronoid: build 0.2.0-c4
     console.log("quattronoid: build " + root.buildTag)
     root.rebuildBricks()
   }
@@ -49,6 +49,103 @@ Item {
     return Qt.rgba(a.r + (b.r - a.r) * t,
                    a.g + (b.g - a.g) * t,
                    a.b + (b.b - a.b) * t, 1)
+  }
+
+  component BrickFace: Rectangle {
+    id: bf
+    property int brickType: 1
+    property int brickHp: 1
+    property int brickMaxHp: 1
+    property int brickIndex: 0
+    property real unitScale: 1
+
+    readonly property int lostHp: brickType === 9 ? 0 : Math.max(0, brickMaxHp - brickHp)
+
+    radius: Math.max(2, 3 * unitScale)
+    antialiasing: true
+    color: {
+      if (brickType === 9) return root.mix(root.foreground, root.background, 0.55)
+      if (brickType === 3) return root.urgent
+      if (brickType === 2) return root.mix(root.accent, root.urgent, 0.5)
+      return root.accent
+    }
+    opacity: brickType === 9 ? 1.0 : (lostHp === 0 ? 1.0 : (lostHp === 1 ? 0.78 : 0.6))
+    border.width: brickType === 2 ? 1 : 0
+    border.color: root.foreground
+
+    // Type 2 (Tough): inner outline ring (double border)
+    Rectangle {
+      visible: bf.brickType === 2
+      anchors.fill: parent
+      anchors.margins: Math.max(2, 3 * bf.unitScale)
+      radius: Math.max(1, parent.radius - 2)
+      antialiasing: true
+      color: "transparent"
+      border.width: 1
+      border.color: root.foreground
+      opacity: 0.65
+    }
+
+    // Type 3 (Armored): 4 corner rivets + 2 short diagonal stripes
+    Repeater {
+      model: bf.brickType === 3 ? 4 : 0
+      Rectangle {
+        readonly property real dotSize: Math.max(2, 3 * bf.unitScale)
+        width: dotSize
+        height: dotSize
+        radius: dotSize / 2
+        antialiasing: true
+        color: root.foreground
+        opacity: 0.85
+        x: (index % 2 === 0) ? Math.max(2, 3 * bf.unitScale) : bf.width - width - Math.max(2, 3 * bf.unitScale)
+        y: (index < 2) ? Math.max(2, 2.5 * bf.unitScale) : bf.height - height - Math.max(2, 2.5 * bf.unitScale)
+      }
+    }
+    Repeater {
+      model: bf.brickType === 3 ? 2 : 0
+      Rectangle {
+        width: Math.max(2, 2 * bf.unitScale)
+        height: Math.max(6, bf.height * 0.75)
+        radius: 1
+        antialiasing: true
+        color: root.foreground
+        opacity: 0.55
+        anchors.verticalCenter: parent.verticalCenter
+        x: bf.width * (index === 0 ? 0.35 : 0.65) - width / 2
+        rotation: 28
+      }
+    }
+
+    // Type 9 (Steel): X of two thin rotated bars
+    Repeater {
+      model: bf.brickType === 9 ? 2 : 0
+      Rectangle {
+        anchors.centerIn: parent
+        width: Math.max(2, 2 * bf.unitScale)
+        height: Math.max(8, bf.height * 0.95)
+        radius: 1
+        antialiasing: true
+        color: root.foreground
+        opacity: 0.5
+        rotation: index === 0 ? 45 : -45
+      }
+    }
+
+    // Damage cracks: one thin rotated bar per lost hp
+    Repeater {
+      model: bf.lostHp
+      Rectangle {
+        anchors.centerIn: parent
+        anchors.horizontalCenterOffset: (index - (bf.lostHp - 1) * 0.5) * Math.max(4, 6 * bf.unitScale)
+        width: Math.max(1.5, 2 * bf.unitScale)
+        height: Math.max(6, bf.height * 0.9)
+        radius: 1
+        antialiasing: true
+        color: "#ffffff"
+        opacity: 0.7
+        rotation: [28, -32, 14][(bf.brickIndex + index) % 3]
+      }
+    }
   }
 
   // --------------------------------------------------------------- game state
@@ -126,6 +223,7 @@ Item {
         h: b.h,
         type: b.type,
         hp: b.hp,
+        maxHp: b.maxHp,
         alive: b.alive,
         row: b.row
       })
@@ -162,6 +260,7 @@ Item {
     root.keyLeft = false
     root.keyRight = false
     root.stopAudio()
+    console.log("quattronoid: pause")
   }
 
   function resumeGame() {
@@ -169,6 +268,7 @@ Item {
     root.game.mode = "play"
     root.mode = "play"
     root.lastMs = Date.now()
+    console.log("quattronoid: resume")
     keyCatcher.forceActiveFocus()
   }
 
@@ -444,8 +544,11 @@ Item {
         Keys.onPressed: function(event) {
           root.logKeyOnce()
           if (event.key === Qt.Key_Escape) {
+            if (event.isAutoRepeat) { event.accepted = true; return }
             if (root.enteringInitials) {
               root.cancelInitials()
+            } else if (root.mode === "play") {
+              root.pauseGame()
             } else {
               root.close()
             }
@@ -461,16 +564,21 @@ Item {
             root.keyRight = true
             event.accepted = true
           } else if (event.key === Qt.Key_Space) {
+            if (event.isAutoRepeat) { event.accepted = true; return }
             if (root.mode === "ready") root.launchBall()
             else if (root.mode === "paused") root.resumeGame()
             event.accepted = true
           } else if (event.key === Qt.Key_P) {
+            if (event.isAutoRepeat) { event.accepted = true; return }
             if (root.mode === "play") root.pauseGame()
             else if (root.mode === "paused") root.resumeGame()
             event.accepted = true
           } else if (event.key === Qt.Key_F2) {
+            if (event.isAutoRepeat) { event.accepted = true; return }
             root.newGame()
             event.accepted = true
+          } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            if (event.isAutoRepeat) { event.accepted = true; return }
           }
         }
         Keys.onReleased: function(event) {
@@ -548,6 +656,67 @@ Item {
                 }
               }
 
+              Rectangle {
+                id: pauseButton
+                objectName: "pauseButton"
+                readonly property bool canToggle: root.mode === "play" || root.mode === "paused"
+                width: pauseBtnRow.implicitWidth + Style.spacing.sm * 2
+                height: Math.max(Style.font.body + 8, 22)
+                radius: Math.max(4, root.cornerRadius * 0.4)
+                antialiasing: true
+                color: root.mix(root.background, root.accent, canToggle ? 0.16 : 0.06)
+                border.width: 1
+                border.color: canToggle ? root.accent : root.border
+                opacity: canToggle ? 1.0 : 0.45
+
+                Row {
+                  id: pauseBtnRow
+                  anchors.centerIn: parent
+                  spacing: 5
+
+                  Item {
+                    width: 8
+                    height: 10
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Row {
+                      visible: root.mode !== "paused"
+                      anchors.centerIn: parent
+                      spacing: 2
+                      Rectangle { width: 2; height: 9; radius: 1; antialiasing: true; color: root.foreground }
+                      Rectangle { width: 2; height: 9; radius: 1; antialiasing: true; color: root.foreground }
+                    }
+                    Text {
+                      visible: root.mode === "paused"
+                      anchors.centerIn: parent
+                      text: "▶"
+                      color: root.accent
+                      font.family: root.fontFamily
+                      font.pixelSize: 9
+                    }
+                  }
+
+                  Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.mode === "paused" ? "Resume" : "Pause"
+                    color: root.foreground
+                    font.family: root.fontFamily
+                    font.pixelSize: Math.max(10, Style.font.body - 2)
+                  }
+                }
+
+                MouseArea {
+                  anchors.fill: parent
+                  enabled: pauseButton.canToggle
+                  onClicked: {
+                    root.logMouseOnce()
+                    if (root.mode === "play") root.pauseGame()
+                    else if (root.mode === "paused") root.resumeGame()
+                    keyCatcher.forceActiveFocus()
+                  }
+                }
+              }
+
               Text {
                 text: "BEST " + root.bestScore()
                 color: root.foreground
@@ -587,6 +756,7 @@ Item {
                 acceptedButtons: Qt.LeftButton
                 onPositionChanged: function(mouse) {
                   root.logMouseOnce()
+                  if (root.mode === "paused" || root.mode === "over") return
                   if (!root.game || fieldItem.k <= 0) return
                   var gx = (mouse.x - fieldItem.ox) / fieldItem.k
                   Noid.setPaddleTarget(root.game, gx)
@@ -600,6 +770,7 @@ Item {
                 onPressed: function(mouse) {
                   root.logMouseOnce()
                   if (root.mode === "ready") root.launchBall()
+                  else if (root.mode === "play") root.pauseGame()
                   else if (root.mode === "paused") root.resumeGame()
                   keyCatcher.forceActiveFocus()
                 }
@@ -608,7 +779,7 @@ Item {
               // Bricks
               Repeater {
                 model: root.brickView.length
-                delegate: Rectangle {
+                delegate: BrickFace {
                   objectName: "brick"
                   property var b: (index >= 0 && index < root.brickView.length) ? root.brickView[index] : null
                   visible: b !== null && b.alive
@@ -616,30 +787,11 @@ Item {
                   y: b ? fieldItem.oy + b.y * fieldItem.k : 0
                   width: b ? b.w * fieldItem.k : 0
                   height: b ? b.h * fieldItem.k : 0
-                  radius: Math.max(2, 3 * fieldItem.k)
-                  antialiasing: true
-                  color: {
-                    if (!b) return "transparent"
-                    if (b.type === 9) return "#6b7280"
-                    var tCycle = [0, 0.35, 0.7, 1.0]
-                    var t = tCycle[b.row % 4]
-                    var base = root.mix(root.accent, root.urgent, t)
-                    base = root.mix(base, root.foreground, 0.12)
-                    return b.type === 2 ? root.mix(base, "#ffffff", 0.28) : base
-                  }
-                  border.width: (b && b.type === 2 && b.hp === 2) ? 1 : 0
-                  border.color: "#ffffff"
-
-                  Rectangle {
-                    visible: b !== null && b.type === 2 && b.hp === 2
-                    anchors.fill: parent
-                    anchors.margins: Math.max(2, 3 * fieldItem.k)
-                    radius: Math.max(1, parent.radius - 2)
-                    antialiasing: true
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.55)
-                  }
+                  unitScale: fieldItem.k
+                  brickType: b ? b.type : 1
+                  brickHp: b ? b.hp : 1
+                  brickMaxHp: b ? b.maxHp : 1
+                  brickIndex: index
                 }
               }
 
@@ -788,6 +940,43 @@ Item {
                   font.family: root.fontFamily
                   font.pixelSize: Math.max(10, Style.font.body - 2)
                 }
+
+                Row {
+                  id: startLegend
+                  objectName: "legend"
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  spacing: Style.spacing.sm
+
+                  Repeater {
+                    model: [
+                      { type: 1, hp: 1, label: "Normal 50" },
+                      { type: 2, hp: 2, label: "Tough 2x 100" },
+                      { type: 3, hp: 3, label: "Armored 3x 200" },
+                      { type: 9, hp: 9, label: "Steel —" }
+                    ]
+                    Column {
+                      spacing: 3
+                      BrickFace {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 30
+                        height: 12
+                        unitScale: 0.85
+                        brickType: modelData.type
+                        brickHp: modelData.hp
+                        brickMaxHp: modelData.hp
+                        brickIndex: index
+                      }
+                      Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: modelData.label
+                        color: root.foreground
+                        opacity: 0.85
+                        font.family: root.fontFamily
+                        font.pixelSize: 10
+                      }
+                    }
+                  }
+                }
               }
             }
 
@@ -796,7 +985,7 @@ Item {
               z: 200
               visible: root.mode === "paused"
               anchors.centerIn: parent
-              width: Math.min(parent.width - Style.space(32), Style.space(280))
+              width: Math.min(parent.width - Style.space(32), Style.space(340))
               height: pauseCol.implicitHeight + Style.space(28)
               radius: root.cornerRadius
               antialiasing: true
@@ -826,10 +1015,43 @@ Item {
                 }
                 Text {
                   anchors.horizontalCenter: parent.horizontalCenter
-                  text: "P or click to resume"
+                  text: "P, Space or click to resume"
                   color: root.foreground
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body
+                }
+                Row {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  spacing: Style.spacing.sm
+                  Repeater {
+                    model: [
+                      { type: 1, hp: 1, label: "Normal" },
+                      { type: 2, hp: 2, label: "2x" },
+                      { type: 3, hp: 3, label: "3x" },
+                      { type: 9, hp: 9, label: "Steel" }
+                    ]
+                    Row {
+                      spacing: 4
+                      BrickFace {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 22
+                        height: 9
+                        unitScale: 0.65
+                        brickType: modelData.type
+                        brickHp: modelData.hp
+                        brickMaxHp: modelData.hp
+                        brickIndex: index
+                      }
+                      Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.label
+                        color: root.foreground
+                        opacity: 0.8
+                        font.family: root.fontFamily
+                        font.pixelSize: 10
+                      }
+                    }
+                  }
                 }
               }
             }
