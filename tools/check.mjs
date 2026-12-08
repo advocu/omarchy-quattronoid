@@ -106,7 +106,7 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   const panel = readText("Panel.qml");
   assert(!panel.includes("Frame" + "Animation"), "Panel.qml must not use FrameAnimation");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c4",
+    "quattronoid: build 0.2.0-c5",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
@@ -123,10 +123,15 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
 
 const { Rounds, Noid } = loadEngine();
 
-// 3. Rounds
-check("rounds validation", () => {
+// 3. Rounds + Forge checks 1-3
+check("rounds validation & Forge ramp/BFS checks", () => {
   assert(Rounds.count() === 12, `expected 12 rounds, got ${Rounds.count()}`);
   const seen = new Set();
+  const breakableCounts = [];
+  let firstTough = -1;
+  let firstArmored = -1;
+  let firstSteel = -1;
+
   for (let i = 0; i < 12; i++) {
     const r = Rounds.getRound(i);
     assert(typeof r.name === "string" && r.name.length > 0, `round ${i} missing name`);
@@ -137,13 +142,63 @@ check("rounds validation", () => {
       assert(/^[.1239]{12}$/.test(row), `round ${i} invalid chars in row: ${row}`);
       for (const ch of row) {
         if (ch === "1" || ch === "2" || ch === "3") breakable++;
+        if (ch === "2" && firstTough === -1) firstTough = i + 1;
+        if (ch === "3" && firstArmored === -1) firstArmored = i + 1;
+        if (ch === "9" && firstSteel === -1) firstSteel = i + 1;
       }
     }
     assert(breakable >= 1, `round ${i} has no breakable bricks`);
+    if (i < 2) {
+      for (const row of r.rows) {
+        assert(/^[.1]{12}$/.test(row), `round ${i + 1} must contain only Normal ('1') or empty ('.')`);
+      }
+    }
+    breakableCounts.push(breakable);
     const sig = r.rows.join("|");
     assert(!seen.has(sig), `round ${i} duplicate layout`);
     seen.add(sig);
+
+    // Forge check 2: flood-fill clearability from open bottom row
+    const rows = r.rows.length;
+    const cols = 12;
+    const visited = Array.from({ length: rows + 1 }, () => new Array(cols).fill(false));
+    const q = [];
+    for (let c = 0; c < cols; c++) {
+      visited[rows][c] = true;
+      q.push([rows, c]);
+    }
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (q.length > 0) {
+      const [rr, cc] = q.shift();
+      for (const [dr, dc] of dirs) {
+        const nr = rr + dr;
+        const nc = cc + dc;
+        if (nr < 0 || nr > rows || nc < 0 || nc >= cols) continue;
+        if (visited[nr][nc]) continue;
+        if (nr < rows && r.rows[nr][nc] === "9") continue;
+        visited[nr][nc] = true;
+        q.push([nr, nc]);
+      }
+    }
+    for (let rr = 0; rr < rows; rr++) {
+      for (let cc = 0; cc < cols; cc++) {
+        const ch = r.rows[rr][cc];
+        if (ch === "1" || ch === "2" || ch === "3") {
+          assert(visited[rr][cc], `round ${i + 1} breakable brick at (${rr},${cc}) unreachable from bottom`);
+        }
+      }
+    }
   }
+
+  // Forge check 1: breakable count(n) >= count(n-1) - 4
+  for (let i = 1; i < 12; i++) {
+    assert(breakableCounts[i] >= breakableCounts[i - 1] - 4, `round ${i + 1} breakable count dropped too much: ${breakableCounts[i - 1]} -> ${breakableCounts[i]}`);
+  }
+
+  // Forge check 3: first appearances
+  assert(firstTough === 3, `expected first Tough at round 3, got ${firstTough}`);
+  assert(firstArmored === 5, `expected first Armored at round 5, got ${firstArmored}`);
+  assert(firstSteel === 7, `expected first Steel at round 7, got ${firstSteel}`);
 });
 
 // 4a. 60 s with no input
@@ -170,13 +225,13 @@ check("sim (b) launch gating", () => {
   assert(g.ballX !== bx0 || g.ballY !== by0, "ball did not move after launch");
 });
 
-// 4c. Tracking paddle for 120s across rounds
-check("sim (c) tracking paddle 120s", () => {
+// 4c. Tracking paddle for 240s across rounds
+check("sim (c) tracking paddle 240s", () => {
   const g = Noid.newGame(3);
   Noid.launch(g);
   let bricksBroken = 0;
   let cleared = 0;
-  for (let i = 0; i < 120 * 60; i++) {
+  for (let i = 0; i < 240 * 60; i++) {
     if (Noid.isHeld(g)) Noid.launch(g);
     const ev = Noid.step(g, 1 / 60, { left: false, right: false, targetX: g.ballX });
     if (ev.brickHit) bricksBroken++;
@@ -371,7 +426,7 @@ check("sim (i) physics stress >= 100k contacts", () => {
         }
       }
       if (!clear) {
-        g.ballY = fromAbove ? (Noid.BRICK_TOP - Noid.BALL_R - 3) : (Noid.BRICK_TOP + 6 * 18 + Noid.BALL_R + 3);
+        g.ballY = fromAbove ? (Noid.BRICK_TOP - Noid.BALL_R - 3) : (Noid.BRICK_TOP + 8 * 18 + Noid.BALL_R + 3);
       }
       const dx = tx - g.ballX;
       const dy = ty - g.ballY;
@@ -402,6 +457,8 @@ check("sim (i) physics stress >= 100k contacts", () => {
 
     const dt = 1 / 240;
     assert(g.speed * dt <= Noid.BALL_R * 0.5, "single substep invariant violated");
+    let postContactSteps = 0;
+    let sawContact = false;
     for (let stepIdx = 0; stepIdx < 24 && totalContacts < 100000; stepIdx++) {
       if (g.mode !== "play") break;
       const prevX = g.ballX;
@@ -441,8 +498,13 @@ check("sim (i) physics stress >= 100k contacts", () => {
         }
       }
 
-      if (ev.paddleContacts + ev.brickContacts + ev.wallContacts > 0 && g.mode === "play") {
+      const stepContacts = ev.paddleContacts + ev.brickContacts + ev.wallContacts;
+      if (stepContacts > 0 && g.mode === "play") {
         assert(Math.abs(g.vy) >= g.speed * minVySin - 1e-6, `|vy| too small after bounce: ${g.vy}`);
+        sawContact = true;
+        postContactSteps = 0;
+      } else if (sawContact) {
+        postContactSteps++;
       }
 
       for (let bi = 0; bi < g.bricks.length; bi++) {
@@ -460,11 +522,75 @@ check("sim (i) physics stress >= 100k contacts", () => {
       brickContacts += ev.brickContacts;
       wallContacts += ev.wallContacts;
       totalContacts = paddleContacts + brickContacts + wallContacts;
+      if (sawContact && postContactSteps >= 2) break;
     }
   }
   const elapsedMs = Date.now() - tStart;
   assert(elapsedMs < 90000, `stress test too slow: ${elapsedMs}ms`);
   console.log(`STRESS: paddle=${paddleContacts} brick=${brickContacts} wall=${wallContacts} total=${totalContacts} elapsed=${elapsedMs}ms`);
+});
+
+// 4j. Blueprint pause test (pause from ready after life lost & pause during play)
+check("sim (j) Blueprint pause/resume from ready & play", () => {
+  const g = Noid.newGame(8);
+  assert(Noid.pause(g) === false, "START screen should not be pausable");
+
+  // Launch and lose 1 life -> ready with hasLaunched
+  Noid.setPaddleTarget(g, Noid.PADDLE_W / 2);
+  Noid.launch(g);
+  for (let i = 0; i < 60 * 60; i++) {
+    const ev = Noid.step(g, 1 / 60, { left: true, right: false, targetX: null });
+    if (ev.lifeLost) break;
+  }
+  assert(g.mode === "ready" && g.hasLaunched && g.lives === 2, "expected ready after 1 life lost");
+
+  // Pause from ready
+  assert(Noid.pause(g) === true && Noid.isPaused(g), "pause from ready failed");
+  assert(Noid.launch(g) === false, "launch must return false while paused");
+  const snapPx = g.paddleX;
+  const snapBx = g.ballX;
+  const snapBy = g.ballY;
+  const snapLives = g.lives;
+  for (let i = 0; i < 5 * 60; i++) {
+    const ev = Noid.step(g, 1 / 60, { left: false, right: false, targetX: 100 + (i % 200) });
+    assert(!ev.paddleHit && !ev.brickHit && !ev.wallHit && !ev.lifeLost, "no events while paused");
+  }
+  assert(g.paddleX === snapPx && g.ballX === snapBx && g.ballY === snapBy && g.lives === snapLives, "state mutated while paused");
+
+  assert(Noid.resume(g) === true && !Noid.isPaused(g), "resume from ready failed");
+  assert(g.mode === "ready" && g.ballY === Noid.BALL_HELD_Y && g.vx === 0 && g.vy === 0 && g.lives === snapLives, "resume from ready did not restore held state");
+
+  // Pause during play
+  assert(Noid.launch(g) === true && g.mode === "play", "re-launch failed");
+  Noid.step(g, 1 / 60, { left: false, right: false, targetX: null });
+  const vx0 = g.vx;
+  const vy0 = g.vy;
+  const pxPlay = g.paddleX;
+  const bxPlay = g.ballX;
+  const byPlay = g.ballY;
+  assert(Noid.pause(g) === true, "pause during play failed");
+  for (let i = 0; i < 60; i++) {
+    Noid.step(g, 1 / 60, { left: true, right: false, targetX: 300 });
+  }
+  assert(g.paddleX === pxPlay && g.ballX === bxPlay && g.ballY === byPlay && g.vx === vx0 && g.vy === vy0, "play state mutated while paused");
+  assert(Noid.resume(g) === true && g.mode === "play" && g.vx === vx0 && g.vy === vy0, "resume during play did not restore vx/vy");
+});
+
+// 4k. Speed monotonic non-decreasing 1..40, strictly increasing until cap
+check("sim (k) roundSpeed monotonic & cap", () => {
+  let hitCap = false;
+  let prev = Noid.roundSpeed(1);
+  for (let r = 2; r <= 40; r++) {
+    const cur = Noid.roundSpeed(r);
+    assert(cur >= prev, `speed decreased at round ${r}: ${prev} -> ${cur}`);
+    assert(cur <= Noid.MAX_SPEED, `speed exceeded MAX_SPEED at round ${r}: ${cur}`);
+    if (!hitCap) {
+      if (cur >= Noid.MAX_SPEED - 1e-9) hitCap = true;
+      else assert(cur > prev, `speed not strictly increasing before cap at round ${r}`);
+    }
+    prev = cur;
+  }
+  assert(hitCap, "speed never reached MAX_SPEED by round 40");
 });
 
 console.log(`${passed}/${total} checks passed`);

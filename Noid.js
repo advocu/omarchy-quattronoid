@@ -118,6 +118,7 @@ function newGame(seed) {
   return {
     seed: (seed === undefined || seed === null) ? 1 : seed,
     mode: "ready",
+    paused: false,
     hasLaunched: false,
     score: 0,
     lives: 3,
@@ -141,8 +142,25 @@ function isHeld(g) {
   return !!(g && g.mode === "ready");
 }
 
+function isPaused(g) {
+  return !!(g && g.paused);
+}
+
+function pause(g) {
+  if (!g || g.paused || g.mode === "over") return false;
+  if (g.mode === "ready" && !g.hasLaunched) return false;
+  g.paused = true;
+  return true;
+}
+
+function resume(g) {
+  if (!g || !g.paused) return false;
+  g.paused = false;
+  return true;
+}
+
 function setPaddleTarget(g, x) {
-  if (!g || !isFinite(x)) return;
+  if (!g || g.paused || !isFinite(x)) return;
   var minX = PADDLE_W / 2;
   var maxX = FIELD_W - PADDLE_W / 2;
   var clamped = clamp(x, minX, maxX);
@@ -155,7 +173,7 @@ function setPaddleTarget(g, x) {
 }
 
 function launch(g) {
-  if (!g || g.mode !== "ready") return false;
+  if (!g || g.paused || g.mode !== "ready") return false;
   var angleDeg = 20;
   var dir = ((Math.floor(Math.abs(g.seed || 0) * 997) + g.round + g.lives) % 2 === 0) ? 1 : -1;
   var rad = (angleDeg * Math.PI) / 180;
@@ -431,7 +449,7 @@ function step(g, dt, input) {
     wallContacts: 0,
     lastBrick: null
   };
-  if (!g) return events;
+  if (!g || g.paused) return events;
 
   if (!isFinite(dt) || dt < 0) {
     dt = 0;

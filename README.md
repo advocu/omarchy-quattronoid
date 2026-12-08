@@ -25,9 +25,9 @@ command may do nothing if you remove the bar icon.
 - `Mouse`: Move paddle horizontally; left-click to launch or resume
 - `Left` / `Right` or `A` / `D`: Move paddle
 - `Space`: Launch ball or resume from pause
-- `P`: Pause / resume
+- `P`: Pause / resume game in progress
 - `F2`: New game
-- `Esc`: Cancel initials entry or close panel
+- `Esc`: Cancel initials entry, toggle pause mid-game, or close from start / game over
 
 ## High scores
 

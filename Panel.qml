@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c4"
+  readonly property string buildTag: "0.2.0-c5"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c4
+    // quattronoid: build 0.2.0-c5
     console.log("quattronoid: build " + root.buildTag)
     root.rebuildBricks()
   }
@@ -151,6 +151,7 @@ Item {
   // --------------------------------------------------------------- game state
   property var game: Noid.newGame(1)
   property string mode: "ready"
+  property bool paused: false
   property bool hasLaunched: false
   property int score: 0
   property int lives: 3
@@ -198,6 +199,7 @@ Item {
   function syncFromGame() {
     if (!root.game) return
     root.mode = root.game.mode
+    root.paused = !!root.game.paused
     root.hasLaunched = root.game.hasLaunched
     root.score = root.game.score
     root.lives = root.game.lives
@@ -254,9 +256,8 @@ Item {
   }
 
   function pauseGame() {
-    if (!root.game || root.mode !== "play") return
-    root.game.mode = "paused"
-    root.mode = "paused"
+    if (!root.game || !Noid.pause(root.game)) return
+    root.paused = true
     root.keyLeft = false
     root.keyRight = false
     root.stopAudio()
@@ -264,9 +265,8 @@ Item {
   }
 
   function resumeGame() {
-    if (!root.game || root.mode !== "paused") return
-    root.game.mode = "play"
-    root.mode = "play"
+    if (!root.game || !Noid.resume(root.game)) return
+    root.paused = false
     root.lastMs = Date.now()
     console.log("quattronoid: resume")
     keyCatcher.forceActiveFocus()
@@ -459,7 +459,7 @@ Item {
     objectName: "loop"
     interval: 16
     repeat: true
-    running: root.opened && (root.mode === "ready" || root.mode === "play")
+    running: root.opened && !root.paused && (root.mode === "ready" || root.mode === "play")
     onRunningChanged: {
       if (running) root.lastMs = Date.now()
     }
@@ -490,7 +490,7 @@ Item {
 
   function close() {
     if (!root.opened) return
-    if (root.mode === "play") root.pauseGame()
+    if (root.mode === "play" || (root.mode === "ready" && root.hasLaunched)) root.pauseGame()
     root.stopAudio()
     root.keyLeft = false
     root.keyRight = false
@@ -547,7 +547,9 @@ Item {
             if (event.isAutoRepeat) { event.accepted = true; return }
             if (root.enteringInitials) {
               root.cancelInitials()
-            } else if (root.mode === "play") {
+            } else if (root.paused) {
+              root.resumeGame()
+            } else if (root.mode === "play" || (root.mode === "ready" && root.hasLaunched)) {
               root.pauseGame()
             } else {
               root.close()
@@ -565,13 +567,13 @@ Item {
             event.accepted = true
           } else if (event.key === Qt.Key_Space) {
             if (event.isAutoRepeat) { event.accepted = true; return }
-            if (root.mode === "ready") root.launchBall()
-            else if (root.mode === "paused") root.resumeGame()
+            if (root.paused) root.resumeGame()
+            else if (root.mode === "ready") root.launchBall()
             event.accepted = true
           } else if (event.key === Qt.Key_P) {
             if (event.isAutoRepeat) { event.accepted = true; return }
-            if (root.mode === "play") root.pauseGame()
-            else if (root.mode === "paused") root.resumeGame()
+            if (root.paused) root.resumeGame()
+            else if (root.mode === "play" || (root.mode === "ready" && root.hasLaunched)) root.pauseGame()
             event.accepted = true
           } else if (event.key === Qt.Key_F2) {
             if (event.isAutoRepeat) { event.accepted = true; return }
@@ -659,7 +661,7 @@ Item {
               Rectangle {
                 id: pauseButton
                 objectName: "pauseButton"
-                readonly property bool canToggle: root.mode === "play" || root.mode === "paused"
+                readonly property bool canToggle: root.paused || root.mode === "play" || (root.mode === "ready" && root.hasLaunched)
                 width: pauseBtnRow.implicitWidth + Style.spacing.sm * 2
                 height: Math.max(Style.font.body + 8, 22)
                 radius: Math.max(4, root.cornerRadius * 0.4)
@@ -680,14 +682,14 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
 
                     Row {
-                      visible: root.mode !== "paused"
+                      visible: !root.paused
                       anchors.centerIn: parent
                       spacing: 2
                       Rectangle { width: 2; height: 9; radius: 1; antialiasing: true; color: root.foreground }
                       Rectangle { width: 2; height: 9; radius: 1; antialiasing: true; color: root.foreground }
                     }
                     Text {
-                      visible: root.mode === "paused"
+                      visible: root.paused
                       anchors.centerIn: parent
                       text: "▶"
                       color: root.accent
@@ -698,7 +700,7 @@ Item {
 
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.mode === "paused" ? "Resume" : "Pause"
+                    text: root.paused ? "Resume" : "Pause"
                     color: root.foreground
                     font.family: root.fontFamily
                     font.pixelSize: Math.max(10, Style.font.body - 2)
@@ -710,8 +712,8 @@ Item {
                   enabled: pauseButton.canToggle
                   onClicked: {
                     root.logMouseOnce()
-                    if (root.mode === "play") root.pauseGame()
-                    else if (root.mode === "paused") root.resumeGame()
+                    if (root.paused) root.resumeGame()
+                    else root.pauseGame()
                     keyCatcher.forceActiveFocus()
                   }
                 }
@@ -756,7 +758,7 @@ Item {
                 acceptedButtons: Qt.LeftButton
                 onPositionChanged: function(mouse) {
                   root.logMouseOnce()
-                  if (root.mode === "paused" || root.mode === "over") return
+                  if (root.paused || root.mode === "over") return
                   if (!root.game || fieldItem.k <= 0) return
                   var gx = (mouse.x - fieldItem.ox) / fieldItem.k
                   Noid.setPaddleTarget(root.game, gx)
@@ -769,9 +771,9 @@ Item {
                 }
                 onPressed: function(mouse) {
                   root.logMouseOnce()
-                  if (root.mode === "ready") root.launchBall()
+                  if (root.paused) root.resumeGame()
+                  else if (root.mode === "ready") root.launchBall()
                   else if (root.mode === "play") root.pauseGame()
-                  else if (root.mode === "paused") root.resumeGame()
                   keyCatcher.forceActiveFocus()
                 }
               }
@@ -836,7 +838,7 @@ Item {
                 id: ballItem
                 objectName: "ball"
                 z: 100
-                visible: root.mode === "ready" || root.mode === "play" || root.mode === "paused"
+                visible: root.mode === "ready" || root.mode === "play"
                 width: Math.max(10, 12 * fieldItem.k)
                 height: width
                 x: root.mode === "ready"
@@ -876,7 +878,7 @@ Item {
             // READY prompt between lives/rounds
             Text {
               z: 200
-              visible: root.mode === "ready" && root.hasLaunched
+              visible: root.mode === "ready" && root.hasLaunched && !root.paused
               anchors.horizontalCenter: parent.horizontalCenter
               y: paddleItem.y - Style.space(42)
               text: "click or Space to launch"
@@ -983,7 +985,7 @@ Item {
             // PAUSED overlay
             Rectangle {
               z: 200
-              visible: root.mode === "paused"
+              visible: root.paused
               anchors.centerIn: parent
               width: Math.min(parent.width - Style.space(32), Style.space(340))
               height: pauseCol.implicitHeight + Style.space(28)
@@ -1208,7 +1210,7 @@ Item {
               anchors.left: parent.left
               anchors.bottom: parent.bottom
               anchors.margins: 6
-              text: root.lastInputSource + " | " + root.mode
+              text: root.lastInputSource + " | " + root.mode + (root.paused ? " (paused)" : "")
               textFormat: Text.PlainText
               color: root.foreground
               opacity: 0.7
