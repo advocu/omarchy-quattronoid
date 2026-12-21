@@ -112,7 +112,7 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
     assert(panel.includes(`"${objName}"`), `Panel.qml missing ${objName}`);
   }
   const proofLogs = [
-    "quattronoid: build 0.2.0-c6",
+    "quattronoid: build 0.2.0-c7",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
@@ -129,8 +129,8 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
 
 const { Rounds, Noid } = loadEngine();
 
-// 3. Rounds + Forge checks 1-3
-check("rounds validation & Forge ramp/BFS checks", () => {
+// 3. Rounds + Forge ramp/BFS/non-trap checks
+check("rounds validation & Forge ramp/BFS/non-trap checks", () => {
   assert(Rounds.count() === 12, `expected 12 rounds, got ${Rounds.count()}`);
   const seen = new Set();
   const breakableCounts = [];
@@ -145,18 +145,18 @@ check("rounds validation & Forge ramp/BFS checks", () => {
     let breakable = 0;
     for (const row of r.rows) {
       assert(row.length === 12, `round ${i} row length !== 12`);
-      assert(/^[.1239]{12}$/.test(row), `round ${i} invalid chars in row: ${row}`);
+      assert(/^[.1239FPV]{12}$/.test(row), `round ${i} invalid chars in row: ${row}`);
       for (const ch of row) {
-        if (ch === "1" || ch === "2" || ch === "3") breakable++;
+        if (ch === "1" || ch === "2" || ch === "3" || ch === "F" || ch === "V") breakable++;
         if (ch === "2" && firstTough === -1) firstTough = i + 1;
         if (ch === "3" && firstArmored === -1) firstArmored = i + 1;
         if (ch === "9" && firstSteel === -1) firstSteel = i + 1;
       }
     }
     assert(breakable >= 1, `round ${i} has no breakable bricks`);
-    if (i < 2) {
+    if (i === 0) {
       for (const row of r.rows) {
-        assert(/^[.1]{12}$/.test(row), `round ${i + 1} must contain only Normal ('1') or empty ('.')`);
+        assert(/^[.1F]{12}$/.test(row), `round 1 must contain only Normal ('1'), Fuse ('F'), or empty ('.')`);
       }
     }
     breakableCounts.push(breakable);
@@ -164,7 +164,7 @@ check("rounds validation & Forge ramp/BFS checks", () => {
     assert(!seen.has(sig), `round ${i} duplicate layout`);
     seen.add(sig);
 
-    // Forge check 2: flood-fill clearability from open bottom row
+    // Flood-fill clearability from open bottom row (Steel '9' & Prism 'P' impassable)
     const rows = r.rows.length;
     const cols = 12;
     const visited = Array.from({ length: rows + 1 }, () => new Array(cols).fill(false));
@@ -181,7 +181,7 @@ check("rounds validation & Forge ramp/BFS checks", () => {
         const nc = cc + dc;
         if (nr < 0 || nr > rows || nc < 0 || nc >= cols) continue;
         if (visited[nr][nc]) continue;
-        if (nr < rows && r.rows[nr][nc] === "9") continue;
+        if (nr < rows && (r.rows[nr][nc] === "9" || r.rows[nr][nc] === "P")) continue;
         visited[nr][nc] = true;
         q.push([nr, nc]);
       }
@@ -189,20 +189,25 @@ check("rounds validation & Forge ramp/BFS checks", () => {
     for (let rr = 0; rr < rows; rr++) {
       for (let cc = 0; cc < cols; cc++) {
         const ch = r.rows[rr][cc];
-        if (ch === "1" || ch === "2" || ch === "3") {
+        if (ch === "1" || ch === "2" || ch === "3" || ch === "F" || ch === "V") {
           assert(visited[rr][cc], `round ${i + 1} breakable brick at (${rr},${cc}) unreachable from bottom`);
+          // Steel non-trap check: no breakable brick has >= 3 adjacent Steel/wall sides
+          let blocked = 0;
+          if (rr === 0 || r.rows[rr - 1][cc] === "9") blocked++;
+          if (cc === 0 || r.rows[rr][cc - 1] === "9") blocked++;
+          if (cc === cols - 1 || r.rows[rr][cc + 1] === "9") blocked++;
+          if (rr < rows - 1 && r.rows[rr + 1][cc] === "9") blocked++;
+          assert(blocked < 3, `round ${i + 1} breakable brick at (${rr},${cc}) has ${blocked} adjacent Steel/wall sides`);
         }
       }
     }
   }
 
-  // Forge check 1: breakable count(n) >= count(n-1) - 4
   for (let i = 1; i < 12; i++) {
     assert(breakableCounts[i] >= breakableCounts[i - 1] - 4, `round ${i + 1} breakable count dropped too much: ${breakableCounts[i - 1]} -> ${breakableCounts[i]}`);
   }
 
-  // Forge check 3: first appearances
-  assert(firstTough === 3, `expected first Tough at round 3, got ${firstTough}`);
+  assert(firstTough === 2, `expected first Tough at round 2, got ${firstTough}`);
   assert(firstArmored === 5, `expected first Armored at round 5, got ${firstArmored}`);
   assert(firstSteel === 7, `expected first Steel at round 7, got ${firstSteel}`);
 });
@@ -339,6 +344,7 @@ check("sim (h) brick roles & scoring", () => {
   ];
 
   function hitBrick(bx, by) {
+    Noid.resetCombo(g);
     g.ballX = bx;
     g.ballY = by + 14 + Noid.BALL_R - 1;
     g.vx = 20;
@@ -676,6 +682,131 @@ check("sim (l) c6 lower-capsule, balls[], events, English & watchdog", () => {
   Noid.enforceVelocity(g4);
   Noid.step(g4, 1 / 60, { left: false, right: false, targetX: null });
   assert(g4.stallTime < 1.0, "stall watchdog should reset stallTime after nudge");
+});
+
+// 4m. 3-ball multiball stress test (>= 100k contacts)
+check("sim (m) 3-ball multiball stress >= 100k contacts", () => {
+  let seed = 0x77771221;
+  function rand() {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  let totalContacts = 0;
+  let trial = 0;
+  const t0 = Date.now();
+  while (totalContacts < 100000) {
+    trial++;
+    const g = Noid.newGame(trial);
+    g.round = 1 + (trial % 12);
+    g.bricks = Noid.buildBricks(g.round).bricks;
+    g.mode = "play";
+    g.hasLaunched = true;
+    Noid.applyPowerup(g, "M");
+    assert(g.balls.length === 3, "Split should create 3 balls");
+    for (let bi = 0; bi < g.balls.length; bi++) {
+      if (trial % 2 === 0) {
+        g.balls[bi].x = 240 + (rand() * 50 - 25);
+        g.balls[bi].y = Noid.PADDLE_Y - 10;
+        const ang = (rand() * 1.0 - 0.5);
+        g.balls[bi].vx = g.speed * Math.sin(ang);
+        g.balls[bi].vy = g.speed * Math.cos(ang);
+      } else {
+        g.balls[bi].x = 60 + rand() * (Noid.FIELD_W - 120);
+        g.balls[bi].y = Noid.BRICK_TOP + 6 * 18 + Noid.BALL_R + 6;
+        const ang = (rand() * 1.2 - 0.6);
+        g.balls[bi].vx = g.speed * Math.sin(ang);
+        g.balls[bi].vy = -g.speed * Math.cos(ang);
+      }
+      Noid.enforceBallVelocity(g, g.balls[bi]);
+    }
+    Noid.syncBallsToTop(g);
+
+    for (let s = 0; s < 3 && totalContacts < 100000; s++) {
+      if (g.mode !== "play") break;
+      const ev = Noid.step(g, 0.05, { left: false, right: false, targetX: null });
+      for (let bi = 0; bi < g.balls.length; bi++) {
+        const b = g.balls[bi];
+        assert(isFinite(b.x) && isFinite(b.y) && isFinite(b.vx) && isFinite(b.vy), "multiball NaN");
+        if (g.mode === "play") {
+          assert(b.x >= Noid.BALL_R - 0.01 && b.x <= Noid.FIELD_W - Noid.BALL_R + 0.01, "multiball OOB X");
+          assert(b.y >= Noid.BALL_R - 0.01, "multiball OOB Y");
+        }
+        const spd = Math.hypot(b.vx, b.vy);
+        assert(spd <= Noid.MAX_SPEED * 1.0001, "multiball speed exceeded");
+      }
+      totalContacts += ev.paddleContacts + ev.brickContacts + ev.wallContacts;
+    }
+  }
+  console.log(`MULTIBALL STRESS: contacts=${totalContacts} elapsed=${Date.now() - t0}ms`);
+});
+
+// 4n. Fuse chain-reaction, Slider non-overlap, Loop 2+ upgrade, 7 powerups & comboStep
+check("sim (n) Fuse, Slider, Loop 2+, 7 power-ups & combo", () => {
+  // Fuse chain-reaction
+  const gf = Noid.newGame(20);
+  gf.mode = "play";
+  gf.bricks = [
+    { x: 100, y: 100, w: 36, h: 14, row: 0, col: 0, type: 4, hp: 1, maxHp: 1, points: 75, minX: 100, maxX: 100, vx: 0, alive: true },
+    { x: 140, y: 100, w: 36, h: 14, row: 0, col: 1, type: 4, hp: 1, maxHp: 1, points: 75, minX: 140, maxX: 140, vx: 0, alive: true },
+    { x: 180, y: 100, w: 36, h: 14, row: 0, col: 2, type: 2, hp: 2, maxHp: 2, points: 100, minX: 180, maxX: 180, vx: 0, alive: true },
+    { x: 140, y: 118, w: 36, h: 14, row: 1, col: 1, type: 9, hp: 999999, maxHp: 999999, points: 0, minX: 140, maxX: 140, vx: 0, alive: true },
+    { x: 300, y: 200, w: 36, h: 14, row: 5, col: 5, type: 1, hp: 1, maxHp: 1, points: 50, minX: 300, maxX: 300, vx: 0, alive: true }
+  ];
+  Noid.damageBrick(gf, gf.bricks[0]);
+  assert(!gf.bricks[0].alive && !gf.bricks[1].alive, "adjacent Fuse must chain-detonate");
+  assert(gf.bricks[2].alive && gf.bricks[2].hp === 1, "Tough brick in 3x3 must take 1 HP damage");
+  assert(gf.bricks[3].alive, "Steel must remain intact");
+
+  // Slider non-overlap over 10s
+  const gs = Noid.newGame(21);
+  gs.bricks = Noid.buildBricks(5).bricks;
+  gs.mode = "play";
+  const sliders0 = gs.bricks.filter(b => b.type === 6).map(b => b.x);
+  assert(sliders0.length >= 2, "R5 should have Sliders");
+  for (let i = 0; i < 10 * 60; i++) {
+    gs.balls[0].x = 240;
+    gs.balls[0].y = 400;
+    gs.balls[0].vx = 0;
+    gs.balls[0].vy = -10;
+    Noid.step(gs, 1 / 60, { left: false, right: false, targetX: 240 });
+    for (let a = 0; a < gs.bricks.length; a++) {
+      const ba = gs.bricks[a];
+      if (!ba.alive || ba.type !== 6) continue;
+      assert(ba.x >= 0 && ba.x + ba.w <= Noid.FIELD_W, "Slider OOB");
+      for (let b = 0; b < gs.bricks.length; b++) {
+        if (a === b || !gs.bricks[b].alive) continue;
+        const bb = gs.bricks[b];
+        const overlap = ba.x < bb.x + bb.w && ba.x + ba.w > bb.x && ba.y < bb.y + bb.h && ba.y + ba.h > bb.y;
+        assert(!overlap, "Slider overlapped another brick");
+      }
+    }
+  }
+  const sliders1 = gs.bricks.filter(b => b.type === 6).map(b => b.x);
+  assert(sliders1.some((x, idx) => Math.abs(x - sliders0[idx]) > 1), "Sliders should move");
+
+  // Loop 2+ upgrade check
+  const r1 = Noid.buildBricks(1).bricks;
+  const r13 = Noid.buildBricks(13).bricks;
+  assert(r13.filter(b => b.type === 2).length > r1.filter(b => b.type === 2).length, "Loop 2+ should upgrade Normal to Tough");
+
+  // All 7 powerups + comboStep 1..8
+  const gp = Noid.newGame(22);
+  gp.mode = "play";
+  Noid.applyPowerup(gp, "W"); assert(gp.paddleW > Noid.PADDLE_W, "Wide failed");
+  Noid.applyPowerup(gp, "L"); assert(Noid.fireLaser(gp) && gp.bolts.length === 2, "Laser failed");
+  Noid.applyPowerup(gp, "C"); assert(gp.timers.catch > 0, "Catch failed");
+  Noid.applyPowerup(gp, "S"); assert(gp.speed < Noid.roundSpeed(1), "Slow failed");
+  Noid.applyPowerup(gp, "F"); assert(gp.shieldActive === true, "Shield failed");
+  Noid.applyPowerup(gp, "+"); assert(gp.lives === 4, "Extra life failed");
+  Noid.applyPowerup(gp, "M"); assert(gp.balls.length === 3, "Multiball failed");
+
+  for (let c = 1; c <= 10; c++) {
+    const stepVal = Noid.bumpCombo(gp);
+    assert(stepVal >= 1 && stepVal <= 8, "comboStep out of 1..8");
+  }
+  assert(gp.comboMult === 4, "comboMult should reach x4 at 10 hits");
 });
 
 console.log(`${passed}/${total} checks passed`);

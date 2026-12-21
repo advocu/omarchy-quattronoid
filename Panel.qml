@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c6"
+  readonly property string buildTag: "0.2.0-c7"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c6
+    // quattronoid: build 0.2.0-c7
     console.log("quattronoid: build " + root.buildTag)
     root.rebuildBricks()
   }
@@ -172,7 +172,14 @@ Item {
   property real ballX: Noid.FIELD_W / 2
   property real ballY: Noid.BALL_HELD_Y
   property real paddleX: Noid.FIELD_W / 2
+  property real paddleW: Noid.PADDLE_W
   property real aimAngle: 0.25
+  property int combo: 0
+  property int comboMult: 1
+  property real comboTimer: 0
+  property bool shieldActive: false
+  property bool laserActive: false
+  property var activePowerupList: []
   property var brickView: []
 
   property bool keyLeft: false
@@ -226,7 +233,21 @@ Item {
     root.ballX = root.game.ballX
     root.ballY = root.game.ballY
     root.paddleX = root.game.paddleX
+    root.paddleW = root.game.paddleW || Noid.PADDLE_W
     root.aimAngle = root.game.aimAngle
+    root.combo = root.game.combo || 0
+    root.comboMult = root.game.comboMult || 1
+    root.comboTimer = root.game.comboTimer || 0
+    root.shieldActive = !!root.game.shieldActive
+    var t = root.game.timers || {}
+    root.laserActive = (t.laser || 0) > 0
+    var pills = []
+    if ((t.wide || 0) > 0) pills.push("W " + Math.ceil(t.wide) + "s")
+    if ((t.laser || 0) > 0) pills.push("L " + Math.ceil(t.laser) + "s")
+    if ((t.catch || 0) > 0) pills.push("C " + Math.ceil(t.catch) + "s")
+    if ((t.slow || 0) > 0) pills.push("S " + Math.ceil(t.slow) + "s")
+    if ((t.shield || 0) > 0) pills.push("F " + Math.ceil(t.shield) + "s")
+    root.activePowerupList = pills
   }
 
   function rebuildBricks() {
@@ -678,6 +699,11 @@ Item {
             if (root.showTitle) root.startFromTitle()
             else if (root.paused) root.resumeGame()
             else if (root.mode === "ready") root.launchBall()
+            else if (root.mode === "play") {
+              Noid.launch(root.game)
+              root.syncFromGame()
+              gameCanvas.requestPaint()
+            }
             event.accepted = true
           } else if (event.key === Qt.Key_P) {
             if (event.isAutoRepeat) { event.accepted = true; return }
@@ -740,6 +766,58 @@ Item {
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.body
                 font.bold: true
+              }
+
+              // Combo badge + decay bar
+              Rectangle {
+                visible: root.combo >= 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: comboText.implicitWidth + 10
+                height: Style.font.body + 4
+                radius: 4
+                color: root.mix(root.background, root.urgent, 0.28)
+                border.width: 1
+                border.color: root.urgent
+
+                Text {
+                  id: comboText
+                  anchors.centerIn: parent
+                  text: "×" + root.comboMult
+                  color: root.foreground
+                  font.family: root.fontFamily
+                  font.pixelSize: Math.max(10, Style.font.body - 2)
+                  font.bold: true
+                }
+                Rectangle {
+                  anchors.left: parent.left
+                  anchors.bottom: parent.bottom
+                  height: 2
+                  width: parent.width * Math.max(0, Math.min(1, root.comboTimer / Noid.COMBO_WINDOW))
+                  color: root.urgent
+                }
+              }
+
+              // Active power-up timer pills
+              Repeater {
+                model: root.activePowerupList
+                Rectangle {
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: pillTxt.implicitWidth + 10
+                  height: Style.font.body + 2
+                  radius: 4
+                  color: root.mix(root.background, root.accent, 0.22)
+                  border.width: 1
+                  border.color: root.accent
+                  Text {
+                    id: pillTxt
+                    anchors.centerIn: parent
+                    text: modelData
+                    color: root.foreground
+                    font.family: root.fontFamily
+                    font.pixelSize: 10
+                    font.bold: true
+                  }
+                }
               }
             }
 
@@ -944,11 +1022,14 @@ Item {
 
                   var bricks = root.showTitle
                     ? (root.attractGame ? root.attractGame.bricks : [])
-                    : root.brickView
+                    : (root.game ? root.game.bricks : root.brickView)
 
                   var cNormal = root.rgbaStr(root.accent, 1.0)
                   var cTough = root.rgbaStr(root.mix(root.accent, root.urgent, 0.5), 1.0)
                   var cArmored = root.rgbaStr(root.urgent, 1.0)
+                  var cFuse = root.rgbaStr(root.mix(root.urgent, root.foreground, 0.22), 1.0)
+                  var cPrism = root.rgbaStr(root.mix(root.accent, root.foreground, 0.35), 1.0)
+                  var cSlider = root.rgbaStr(root.mix(root.accent, root.urgent, 0.28), 1.0)
                   var cSteel = root.rgbaStr(root.mix(root.foreground, root.background, 0.55), 1.0)
                   var cEdge = root.rgbaStr(root.foreground, 0.65)
                   var cGlint = "rgba(255,255,255,0.28)"
@@ -961,12 +1042,18 @@ Item {
                     var by = oy + b.y * k
                     var bw = b.w * k
                     var bh = b.h * k
-                    var lost = b.type === 9 ? 0 : Math.max(0, b.maxHp - b.hp)
-                    var alpha = b.type === 9 ? 1.0 : (lost === 0 ? 1.0 : (lost === 1 ? 0.78 : 0.6))
+                    var unbreakable = (b.type === 9 || b.type === 5)
+                    var lost = unbreakable ? 0 : Math.max(0, b.maxHp - b.hp)
+                    var alpha = unbreakable ? 1.0 : (lost === 0 ? 1.0 : (lost === 1 ? 0.78 : 0.6))
 
                     ctx.save()
                     ctx.globalAlpha = alpha
-                    ctx.fillStyle = b.type === 9 ? cSteel : (b.type === 3 ? cArmored : (b.type === 2 ? cTough : cNormal))
+                    ctx.fillStyle = b.type === 9 ? cSteel
+                                  : (b.type === 6 ? cSlider
+                                  : (b.type === 5 ? cPrism
+                                  : (b.type === 4 ? cFuse
+                                  : (b.type === 3 ? cArmored
+                                  : (b.type === 2 ? cTough : cNormal)))))
                     ctx.fillRect(bx, by, bw, bh)
 
                     // Beveled specular top-edge glint
@@ -993,6 +1080,43 @@ Item {
                       ctx.moveTo(bx + bw * 0.58, by + bh * 0.8)
                       ctx.lineTo(bx + bw * 0.70, by + bh * 0.2)
                       ctx.stroke()
+                    } else if (b.type === 4) {
+                      // Fuse: hazard diamond
+                      ctx.strokeStyle = "#ffffff"
+                      ctx.lineWidth = Math.max(1, 1.4 * k)
+                      ctx.beginPath()
+                      ctx.moveTo(bx + bw * 0.5, by + 2 * k)
+                      ctx.lineTo(bx + bw * 0.5 + 5 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + bw * 0.5, by + bh - 2 * k)
+                      ctx.lineTo(bx + bw * 0.5 - 5 * k, by + bh * 0.5)
+                      ctx.closePath()
+                      ctx.stroke()
+                    } else if (b.type === 5) {
+                      // Prism: diamond chevron bumper
+                      ctx.strokeStyle = cEdge
+                      ctx.lineWidth = Math.max(1, 1.4 * k)
+                      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1)
+                      ctx.beginPath()
+                      ctx.moveTo(bx + 4 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + bw * 0.5, by + 2 * k)
+                      ctx.lineTo(bx + bw - 4 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + bw * 0.5, by + bh - 2 * k)
+                      ctx.closePath()
+                      ctx.stroke()
+                    } else if (b.type === 6) {
+                      // Slider: dual-arrow rail bar
+                      ctx.strokeStyle = cEdge
+                      ctx.lineWidth = Math.max(1, 1.4 * k)
+                      ctx.beginPath()
+                      ctx.moveTo(bx + 5 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + bw - 5 * k, by + bh * 0.5)
+                      ctx.moveTo(bx + 8 * k, by + 3 * k)
+                      ctx.lineTo(bx + 4 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + 8 * k, by + bh - 3 * k)
+                      ctx.moveTo(bx + bw - 8 * k, by + 3 * k)
+                      ctx.lineTo(bx + bw - 4 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + bw - 8 * k, by + bh - 3 * k)
+                      ctx.stroke()
                     } else if (b.type === 9) {
                       ctx.strokeStyle = cEdge
                       ctx.lineWidth = Math.max(1, 1.5 * k)
@@ -1018,8 +1142,79 @@ Item {
                     ctx.restore()
                   }
 
-                  // Dotted holographic launch aim line in ready mode
-                  if (!root.showTitle && root.mode === "ready") {
+                  if (!root.showTitle && root.game) {
+                    // Floor Shield barrier
+                    if (root.shieldActive) {
+                      var sy = oy + Noid.SHIELD_Y * k
+                      ctx.strokeStyle = root.rgbaStr(root.accent, 0.3)
+                      ctx.lineWidth = 4 * k
+                      ctx.beginPath()
+                      ctx.moveTo(ox, sy)
+                      ctx.lineTo(ox + Noid.FIELD_W * k, sy)
+                      ctx.stroke()
+                      ctx.strokeStyle = "#ffffff"
+                      ctx.lineWidth = 1.5 * k
+                      ctx.beginPath()
+                      ctx.moveTo(ox, sy)
+                      ctx.lineTo(ox + Noid.FIELD_W * k, sy)
+                      ctx.stroke()
+                    }
+
+                    // Falling power-up capsules
+                    var caps = root.game.capsules || []
+                    ctx.textAlign = "center"
+                    ctx.textBaseline = "middle"
+                    ctx.font = "bold " + Math.max(9, Math.round(9 * k)) + "px " + (root.fontFamily || "sans-serif")
+                    for (var ci = 0; ci < caps.length; ci++) {
+                      var cap = caps[ci]
+                      var cw = Noid.CAPSULE_W * k
+                      var ch = Noid.CAPSULE_H * k
+                      var cx = ox + cap.x * k - cw / 2
+                      var cy = oy + cap.y * k - ch / 2
+                      var isUrg = (cap.kind === "M" || cap.kind === "L" || cap.kind === "+")
+                      ctx.fillStyle = root.rgbaStr(isUrg ? root.urgent : root.accent, 0.92)
+                      ctx.fillRect(cx, cy, cw, ch)
+                      ctx.strokeStyle = "#ffffff"
+                      ctx.lineWidth = 1
+                      ctx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1)
+                      ctx.fillStyle = "#ffffff"
+                      ctx.fillText(cap.kind, cx + cw / 2, cy + ch / 2 + 0.5)
+                    }
+
+                    // Laser bolts
+                    var bolts = root.game.bolts || []
+                    ctx.fillStyle = root.rgbaStr(root.urgent, 0.95)
+                    for (var li = 0; li < bolts.length; li++) {
+                      var bolt = bolts[li]
+                      ctx.fillRect(ox + (bolt.x - Noid.BOLT_W / 2) * k, oy + bolt.y * k, Noid.BOLT_W * k, Noid.BOLT_H * k)
+                    }
+
+                    // Extra balls (g.balls[1..]) for multiball
+                    var gballs = root.game.balls || []
+                    for (var gi = 1; gi < gballs.length; gi++) {
+                      var gb = gballs[gi]
+                      var gbx = ox + gb.x * k
+                      var gby = oy + gb.y * k
+                      var gbr = Math.max(5, Noid.BALL_R * k)
+                      ctx.fillStyle = root.rgbaStr(root.accent, 0.35)
+                      ctx.beginPath()
+                      ctx.arc(gbx, gby, gbr * 1.4, 0, Math.PI * 2)
+                      ctx.fill()
+                      ctx.fillStyle = "#ffffff"
+                      ctx.beginPath()
+                      ctx.arc(gbx, gby, gbr, 0, Math.PI * 2)
+                      ctx.fill()
+                    }
+                  }
+
+                  // Dotted holographic launch aim line in ready mode or when ball caught
+                  var anyCaught = false
+                  if (root.game && root.game.balls) {
+                    for (var bi = 0; bi < root.game.balls.length; bi++) {
+                      if (root.game.balls[bi].caught) { anyCaught = true; break }
+                    }
+                  }
+                  if (!root.showTitle && (root.mode === "ready" || anyCaught)) {
                     var ax = ox + root.paddleX * k
                     var ay = oy + Noid.BALL_HELD_Y * k
                     var dx = Math.sin(root.aimAngle)
@@ -1088,18 +1283,21 @@ Item {
                   if (root.showTitle) return
                   if (root.paused) root.resumeGame()
                   else if (root.mode === "ready") root.launchBall()
-                  else if (root.mode === "play") root.pauseGame()
+                  else if (root.mode === "play") {
+                    if (!Noid.launch(root.game)) root.pauseGame()
+                    else { root.syncFromGame(); gameCanvas.requestPaint() }
+                  }
                   keyCatcher.forceActiveFocus()
                 }
               }
 
-              // Paddle + glow + sweet-spot markers
+              // Paddle + glow + sweet-spot markers + laser emitters
               Item {
                 id: paddleItem
                 objectName: "paddle"
                 z: 20
                 visible: !root.showTitle && root.mode !== "over"
-                width: Noid.PADDLE_W * fieldItem.k
+                width: root.paddleW * fieldItem.k
                 height: Noid.PADDLE_H * fieldItem.k
                 x: fieldItem.ox + root.paddleX * fieldItem.k - width / 2
                 y: fieldItem.oy + Noid.PADDLE_Y * fieldItem.k
@@ -1149,6 +1347,25 @@ Item {
                   opacity: 0.75
                   anchors.verticalCenter: parent.verticalCenter
                   x: parent.width * 0.675
+                }
+                // Twin pulse laser emitters when Pulse active
+                Rectangle {
+                  visible: root.laserActive
+                  width: Math.max(3, 4 * fieldItem.k)
+                  height: Math.max(4, 6 * fieldItem.k)
+                  radius: 1
+                  color: root.urgent
+                  anchors.bottom: parent.top
+                  x: 4 * fieldItem.k
+                }
+                Rectangle {
+                  visible: root.laserActive
+                  width: Math.max(3, 4 * fieldItem.k)
+                  height: Math.max(4, 6 * fieldItem.k)
+                  radius: 1
+                  color: root.urgent
+                  anchors.bottom: parent.top
+                  x: parent.width - width - 4 * fieldItem.k
                 }
               }
 
@@ -1455,6 +1672,14 @@ Item {
                       }
                     }
                   }
+                }
+                Text {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  text: "Special: Fuse (3×3 blast) · Prism (bumper) · Slider (patrol)"
+                  color: root.foreground
+                  opacity: 0.72
+                  font.family: root.fontFamily
+                  font.pixelSize: 10
                 }
               }
             }

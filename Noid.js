@@ -9,7 +9,7 @@ var PADDLE_Y = 560;
 var PADDLE_SPEED = 520;
 var BALL_R = 6;
 var BALL_HELD_Y = PADDLE_Y - BALL_R;
-var BASE_SPEED = 300;
+var BASE_SPEED = 350;
 var MAX_SPEED = 520;
 var SUB_DT = 1 / 240;
 var MAX_DT = 0.05;
@@ -20,6 +20,19 @@ var MAX_ENGLISH_DEG = 12;
 var STALL_WATCHDOG_S = 12;
 var MAX_LIVES = 5;
 var EXTRA_LIFE_STEP = 10000;
+
+var CAPSULE_SPEED = 140;
+var CAPSULE_W = 24;
+var CAPSULE_H = 12;
+var MAX_CAPSULES = 2;
+var LASER_SPEED = 640;
+var LASER_COOLDOWN = 0.5;
+var MAX_BOLTS = 6;
+var BOLT_W = 3;
+var BOLT_H = 12;
+var SHIELD_Y = FIELD_H - 8;
+var COMBO_WINDOW = 2.5;
+var SLIDER_SPEED = 65;
 
 var BRICK_COLS = 12;
 var BRICK_W = 36;
@@ -52,8 +65,34 @@ function clamp(v, lo, hi) {
   return v;
 }
 
+function nextRand(g) {
+  var t = (g.rngState = (g.rngState + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
 function roundSpeed(roundNum) {
-  return Math.min(MAX_SPEED, BASE_SPEED * Math.pow(1.04, Math.max(0, roundNum - 1)));
+  return Math.min(MAX_SPEED, BASE_SPEED * Math.pow(1.035, Math.max(0, roundNum - 1)));
+}
+
+function remainingBreakableCount(bricks) {
+  var c = 0;
+  for (var i = 0; i < bricks.length; i++) {
+    if (bricks[i].alive && bricks[i].type !== 9 && bricks[i].type !== 5) c++;
+  }
+  return c;
+}
+
+function effectiveSpeed(g) {
+  var spd = roundSpeed(g.round);
+  if (remainingBreakableCount(g.bricks) <= 3) {
+    spd = Math.min(MAX_SPEED, spd * 1.08);
+  }
+  if (g.timers && g.timers.slow > 0) {
+    spd = Math.max(0.75 * BASE_SPEED, spd * 0.75);
+  }
+  return clamp(spd, 0.75 * BASE_SPEED, MAX_SPEED);
 }
 
 function syncBallsToTop(g) {
@@ -74,7 +113,10 @@ function syncTopToBalls(g) {
       y: g.ballY,
       vx: g.vx,
       vy: g.vy,
-      paddleCooldown: g.paddleCooldown || 0
+      paddleCooldown: g.paddleCooldown || 0,
+      caught: false,
+      catchOffset: 0,
+      catchTimer: 0
     }];
   } else {
     var b = g.balls[0];
@@ -86,66 +128,147 @@ function syncTopToBalls(g) {
   }
 }
 
-function enforceVelocity(g) {
-  var spd = clamp(g.speed || BASE_SPEED, BASE_SPEED, MAX_SPEED);
+function enforceBallVelocity(g, b) {
+  var spd = effectiveSpeed(g);
   g.speed = spd;
-  var len = Math.sqrt(g.vx * g.vx + g.vy * g.vy);
+  if (b.caught) {
+    b.vx = 0;
+    b.vy = 0;
+    return;
+  }
+  var len = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
   if (!isFinite(len) || len < 1e-9) {
     var rad = (20 * Math.PI) / 180;
-    g.vx = spd * Math.sin(rad);
-    g.vy = -spd * Math.cos(rad);
+    b.vx = spd * Math.sin(rad);
+    b.vy = -spd * Math.cos(rad);
   } else {
-    g.vx = (g.vx / len) * spd;
-    g.vy = (g.vy / len) * spd;
+    b.vx = (b.vx / len) * spd;
+    b.vy = (b.vy / len) * spd;
   }
 
   var minVy = spd * Math.sin((MIN_VY_DEG * Math.PI) / 180);
   var minVx = spd * Math.sin((MIN_VX_DEG * Math.PI) / 180);
-  var sx = g.vx < 0 ? -1 : 1;
-  var sy = g.vy < 0 ? -1 : 1;
+  var sx = b.vx < 0 ? -1 : 1;
+  var sy = b.vy < 0 ? -1 : 1;
 
-  if (Math.abs(g.vy) < minVy) {
-    g.vy = sy * minVy;
-    g.vx = sx * Math.sqrt(Math.max(0, spd * spd - g.vy * g.vy));
-  } else if (Math.abs(g.vx) < minVx) {
-    g.vx = sx * minVx;
-    g.vy = sy * Math.sqrt(Math.max(0, spd * spd - g.vx * g.vx));
-  }
-  if (g.balls && g.balls.length > 0) {
-    g.balls[0].vx = g.vx;
-    g.balls[0].vy = g.vy;
+  if (Math.abs(b.vy) < minVy) {
+    b.vy = sy * minVy;
+    b.vx = sx * Math.sqrt(Math.max(0, spd * spd - b.vy * b.vy));
+  } else if (Math.abs(b.vx) < minVx) {
+    b.vx = sx * minVx;
+    b.vy = sy * Math.sqrt(Math.max(0, spd * spd - b.vx * b.vx));
   }
 }
 
-function applyStallNudge(g) {
+function enforceVelocity(g) {
+  if (!g || !g.balls || g.balls.length === 0) return;
+  g.balls[0].vx = g.vx;
+  g.balls[0].vy = g.vy;
+  enforceBallVelocity(g, g.balls[0]);
+  g.vx = g.balls[0].vx;
+  g.vy = g.balls[0].vy;
+}
+
+function applyStallNudge(g, b) {
   if (!g || g.stallTime < STALL_WATCHDOG_S) return;
   g.stallTime = 0;
-  var sx = g.vx < 0 ? -1 : 1;
-  var sy = g.vy < 0 ? -1 : 1;
-  var ang = Math.atan2(Math.abs(g.vy), Math.abs(g.vx));
+  var sx = b.vx < 0 ? -1 : 1;
+  var sy = b.vy < 0 ? -1 : 1;
+  var ang = Math.atan2(Math.abs(b.vy), Math.abs(b.vx));
   var nudge = (14 * Math.PI) / 180;
   var minRad = (MIN_VY_DEG * Math.PI) / 180;
   var maxRad = ((90 - MIN_VX_DEG) * Math.PI) / 180;
   ang = clamp(ang < (Math.PI / 4) ? (ang + nudge) : (ang - nudge), minRad, maxRad);
-  g.vx = sx * g.speed * Math.cos(ang);
-  g.vy = sy * g.speed * Math.sin(ang);
-  enforceVelocity(g);
+  b.vx = sx * g.speed * Math.cos(ang);
+  b.vy = sy * g.speed * Math.sin(ang);
+  enforceBallVelocity(g, b);
+}
+
+function applyTailAssist(g, b) {
+  if (remainingBreakableCount(g.bricks) > 3) return;
+  var best = null;
+  var bestD2 = Infinity;
+  for (var i = 0; i < g.bricks.length; i++) {
+    var br = g.bricks[i];
+    if (!br.alive || br.type === 9 || br.type === 5) continue;
+    var dx = (br.x + br.w / 2) - b.x;
+    var dy = (br.y + br.h / 2) - b.y;
+    var d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = br;
+    }
+  }
+  if (!best) return;
+  var tx = best.x + best.w / 2 - b.x;
+  var ty = best.y + best.h / 2 - b.y;
+  // Only gently steer when ball is already heading in the same vertical half
+  if ((b.vy < 0 && ty < 0) || (b.vy > 0 && ty > 0)) {
+    var curAng = Math.atan2(b.vx, b.vy);
+    var desAng = Math.atan2(tx, ty);
+    var diff = desAng - curAng;
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    var maxNudge = (12 * Math.PI) / 180;
+    var newAng = curAng + clamp(diff * 0.35, -maxNudge, maxNudge);
+    b.vx = g.speed * Math.sin(newAng);
+    b.vy = g.speed * Math.cos(newAng);
+    enforceBallVelocity(g, b);
+  }
 }
 
 function buildBricks(roundNum) {
   var r = Rounds.getRound(roundNum - 1);
+  var loopCycle = Math.floor((roundNum - 1) / Rounds.count());
   var bricks = [];
   for (var row = 0; row < r.rows.length; row++) {
     var line = r.rows[row];
     for (var col = 0; col < line.length && col < BRICK_COLS; col++) {
       var ch = line.charAt(col);
-      if (ch === "1" || ch === "2" || ch === "3" || ch === "9") {
-        var type = ch === "9" ? 9 : (ch === "3" ? 3 : (ch === "2" ? 2 : 1));
-        var pts = type === 9 ? 0 : (type === 3 ? 200 : (type === 2 ? 100 : 50));
-        var hp = type === 9 ? 999999 : type;
+      if (ch === "1" || ch === "2" || ch === "3" || ch === "9" || ch === "F" || ch === "P" || ch === "V") {
+        var type = 1;
+        if (ch === "9") type = 9;
+        else if (ch === "5" || ch === "P") type = 5;
+        else if (ch === "V") type = 6;
+        else if (ch === "F") type = 4;
+        else if (ch === "3") type = 3;
+        else if (ch === "2") type = 2;
+        else if (loopCycle > 0 && ((row + col + loopCycle) % 3 === 0)) type = 2;
+
+        var pts = 50;
+        var hp = 1;
+        if (type === 9) { pts = 0; hp = 999999; }
+        else if (type === 5) { pts = 25; hp = 999999; }
+        else if (type === 6) { pts = 150; hp = 2; }
+        else if (type === 4) { pts = 75; hp = 1; }
+        else if (type === 3) { pts = 200; hp = 3; }
+        else if (type === 2) { pts = 100; hp = 2; }
+
+        var x0 = BRICK_LEFT + col * (BRICK_W + BRICK_GAP);
+        var y0 = BRICK_TOP + row * (BRICK_H + BRICK_GAP);
+        var minX = x0;
+        var maxX = x0;
+        var bvx = 0;
+        if (type === 6) {
+          var lCol = col;
+          while (lCol > 0 && line.charAt(lCol - 1) === ".") lCol--;
+          var rCol = col;
+          while (rCol < line.length - 1 && rCol < BRICK_COLS - 1 && line.charAt(rCol + 1) === ".") rCol++;
+          // Prevent two Sliders on the same row from overlapping each other
+          if (lCol > 0 && line.charAt(lCol - 1) === "V") {
+            lCol = Math.floor((lCol - 1 + col + 1) / 2);
+          }
+          if (rCol < line.length - 1 && line.charAt(rCol + 1) === "V") {
+            rCol = Math.floor((col + rCol + 1 - 1) / 2);
+          }
+          minX = BRICK_LEFT + lCol * (BRICK_W + BRICK_GAP);
+          maxX = BRICK_LEFT + rCol * (BRICK_W + BRICK_GAP);
+          bvx = ((col % 2 === 0) ? 1 : -1) * SLIDER_SPEED;
+        }
+
         bricks.push({
-          x: BRICK_LEFT + col * (BRICK_W + BRICK_GAP),
-          y: BRICK_TOP + row * (BRICK_H + BRICK_GAP),
+          x: x0,
+          y: y0,
           w: BRICK_W,
           h: BRICK_H,
           row: row,
@@ -154,6 +277,9 @@ function buildBricks(roundNum) {
           hp: hp,
           maxHp: hp,
           points: pts,
+          minX: minX,
+          maxX: maxX,
+          vx: bvx,
           alive: true
         });
       }
@@ -165,7 +291,26 @@ function buildBricks(roundNum) {
   };
 }
 
+function emptyTimers() {
+  return { wide: 0, laser: 0, catch: 0, slow: 0, shield: 0 };
+}
+
+function clearPowerupsForReset(g) {
+  g.timers = emptyTimers();
+  g.paddleW = PADDLE_W;
+  g.paddleX = clamp(g.paddleX, g.paddleW / 2, FIELD_W - g.paddleW / 2);
+  g.shieldActive = false;
+  g.capsules = [];
+  g.bolts = [];
+  g.laserCooldown = 0;
+  g.combo = 0;
+  g.comboMult = 1;
+  g.comboTimer = 0;
+  g.speed = effectiveSpeed(g);
+}
+
 function newGame(seed) {
+  var s = (seed === undefined || seed === null) ? 1 : seed;
   var layout = buildBricks(1);
   var paddleX = FIELD_W / 2;
   var spd = roundSpeed(1);
@@ -174,10 +319,15 @@ function newGame(seed) {
     y: BALL_HELD_Y,
     vx: 0,
     vy: 0,
-    paddleCooldown: 0
+    paddleCooldown: 0,
+    caught: false,
+    catchOffset: 0,
+    catchTimer: 0
   }];
   return {
-    seed: (seed === undefined || seed === null) ? 1 : seed,
+    seed: s,
+    rngState: (Math.floor(Math.abs(s) * 997) + 1) | 0,
+    pityCount: 0,
     mode: "ready",
     paused: false,
     hasLaunched: false,
@@ -188,6 +338,7 @@ function newGame(seed) {
     roundName: layout.name,
     bricks: layout.bricks,
     paddleX: paddleX,
+    paddleW: PADDLE_W,
     paddleVx: 0,
     keyHoldTime: 0,
     targetX: null,
@@ -196,6 +347,14 @@ function newGame(seed) {
     aimAngle: 0.25,
     aimDir: 1,
     stallTime: 0,
+    combo: 0,
+    comboMult: 1,
+    comboTimer: 0,
+    timers: emptyTimers(),
+    shieldActive: false,
+    capsules: [],
+    bolts: [],
+    laserCooldown: 0,
     balls: balls,
     events: [],
     ballX: paddleX,
@@ -229,9 +388,8 @@ function resume(g) {
 
 function setPaddleTarget(g, x) {
   if (!g || g.paused || !isFinite(x)) return;
-  var minX = PADDLE_W / 2;
-  var maxX = FIELD_W - PADDLE_W / 2;
-  var clamped = clamp(x, minX, maxX);
+  var halfW = (g.paddleW || PADDLE_W) / 2;
+  var clamped = clamp(x, halfW, FIELD_W - halfW);
   g.targetX = clamped;
   g.paddleX = clamped;
   if (g.mode === "ready") {
@@ -241,9 +399,50 @@ function setPaddleTarget(g, x) {
   }
 }
 
+function releaseCaughtBalls(g) {
+  if (!g || !g.balls) return false;
+  var released = false;
+  var ang = isFinite(g.aimAngle) ? clamp(g.aimAngle, -0.7, 0.7) : 0.25;
+  for (var i = 0; i < g.balls.length; i++) {
+    var b = g.balls[i];
+    if (b.caught) {
+      b.caught = false;
+      b.catchTimer = 0;
+      b.vx = g.speed * Math.sin(ang);
+      b.vy = -g.speed * Math.cos(ang);
+      b.paddleCooldown = PADDLE_COOLDOWN;
+      enforceBallVelocity(g, b);
+      released = true;
+    }
+  }
+  if (released) syncBallsToTop(g);
+  return released;
+}
+
+function fireLaser(g) {
+  if (!g || g.paused || g.mode !== "play") return false;
+  if (!g.timers || g.timers.laser <= 0) return false;
+  if (g.laserCooldown > 0 || g.bolts.length + 2 > MAX_BOLTS) return false;
+  var halfW = (g.paddleW || PADDLE_W) / 2;
+  var lx = clamp(g.paddleX - halfW + 6, 4, FIELD_W - 4);
+  var rx = clamp(g.paddleX + halfW - 6, 4, FIELD_W - 4);
+  g.bolts.push({ x: lx, y: PADDLE_Y - 4, vy: -LASER_SPEED });
+  g.bolts.push({ x: rx, y: PADDLE_Y - 4, vy: -LASER_SPEED });
+  g.laserCooldown = LASER_COOLDOWN;
+  if (!g.events) g.events = [];
+  g.events.push({ type: "laser_fire", x: g.paddleX, y: PADDLE_Y, tier: 0, combo: g.combo });
+  return true;
+}
+
 function launch(g) {
-  if (!g || g.paused || g.mode !== "ready") return false;
-  g.speed = roundSpeed(g.round);
+  if (!g || g.paused) return false;
+  if (g.mode === "play") {
+    var didRelease = releaseCaughtBalls(g);
+    var didFire = fireLaser(g);
+    return didRelease || didFire;
+  }
+  if (g.mode !== "ready") return false;
+  g.speed = effectiveSpeed(g);
   var ang = isFinite(g.aimAngle) ? clamp(g.aimAngle, -0.7, 0.7) : 0.25;
   g.vx = g.speed * Math.sin(ang);
   g.vy = -g.speed * Math.cos(ang);
@@ -269,11 +468,175 @@ function checkExtraLife(g) {
   }
 }
 
-function remainingBreakable(bricks) {
-  for (var i = 0; i < bricks.length; i++) {
-    if (bricks[i].alive && bricks[i].type !== 9) return true;
+function bumpCombo(g) {
+  g.combo = (g.combo || 0) + 1;
+  g.comboTimer = COMBO_WINDOW;
+  if (g.combo >= 10) g.comboMult = 4;
+  else if (g.combo >= 6) g.comboMult = 3;
+  else if (g.combo >= 3) g.comboMult = 2;
+  else g.comboMult = 1;
+  return clamp(g.combo, 1, 8);
+}
+
+function resetCombo(g) {
+  g.combo = 0;
+  g.comboMult = 1;
+  g.comboTimer = 0;
+}
+
+function pickCapsuleKind(g) {
+  var r = nextRand(g) * 100;
+  if (r < 18) return "W";
+  if (r < 36) return "M";
+  if (r < 52) return "L";
+  if (r < 66) return "C";
+  if (r < 81) return "S";
+  if (r < 96) return "F";
+  return "+";
+}
+
+function maybeDropCapsule(g, bx, by) {
+  if (!g.capsules || g.capsules.length >= MAX_CAPSULES) return;
+  g.pityCount = (g.pityCount || 0) + 1;
+  if (g.pityCount >= 12 || nextRand(g) < 0.14) {
+    g.pityCount = 0;
+    var kind = pickCapsuleKind(g);
+    g.capsules.push({ x: bx, y: by, vy: CAPSULE_SPEED, kind: kind });
+    g.events.push({ type: "powerup_drop", x: bx, y: by, tier: 0, combo: g.combo, kind: kind });
   }
-  return false;
+}
+
+function applyPowerup(g, kind) {
+  g.events.push({ type: "powerup_catch", x: g.paddleX, y: PADDLE_Y, tier: 0, combo: g.combo, kind: kind });
+  if (kind === "W") {
+    g.timers.wide = 14;
+    g.paddleW = PADDLE_W * 1.45;
+    g.paddleX = clamp(g.paddleX, g.paddleW / 2, FIELD_W - g.paddleW / 2);
+  } else if (kind === "M") {
+    var cur = g.balls.slice();
+    for (var i = 0; i < cur.length && g.balls.length < 3; i++) {
+      var src = cur[i];
+      if (src.caught) {
+        src.caught = false;
+        src.vx = 0;
+        src.vy = -g.speed;
+        enforceBallVelocity(g, src);
+      }
+      var baseAng = Math.atan2(src.vx, -src.vy);
+      var offsets = [-0.38, 0.38];
+      for (var k = 0; k < offsets.length && g.balls.length < 3; k++) {
+        var na = baseAng + offsets[k];
+        var nb = {
+          x: src.x,
+          y: src.y,
+          vx: g.speed * Math.sin(na),
+          vy: -g.speed * Math.cos(na),
+          paddleCooldown: src.paddleCooldown,
+          caught: false,
+          catchOffset: 0,
+          catchTimer: 0
+        };
+        enforceBallVelocity(g, nb);
+        g.balls.push(nb);
+      }
+    }
+  } else if (kind === "L") {
+    g.timers.laser = 10;
+  } else if (kind === "C") {
+    g.timers.catch = 12;
+  } else if (kind === "S") {
+    g.timers.slow = 10;
+    g.speed = effectiveSpeed(g);
+    for (var si = 0; si < g.balls.length; si++) {
+      enforceBallVelocity(g, g.balls[si]);
+    }
+  } else if (kind === "F") {
+    g.timers.shield = 18;
+    g.shieldActive = true;
+  } else if (kind === "+") {
+    if (g.lives < MAX_LIVES) g.lives += 1;
+    g.events.push({ type: "extra_life", x: g.paddleX, y: PADDLE_Y, tier: g.lives, combo: g.combo });
+  }
+}
+
+function detonateFuse(g, startBrick, comboStep) {
+  var queue = [startBrick];
+  var visited = {};
+  visited[startBrick.row + "," + startBrick.col] = true;
+
+  while (queue.length > 0) {
+    var cur = queue.shift();
+    if (!cur.alive) continue;
+    cur.alive = false;
+    cur.hp = 0;
+    g.score += cur.points * g.comboMult;
+    g.events.push({
+      type: "fuse_explode",
+      x: cur.x + cur.w / 2,
+      y: cur.y + cur.h / 2,
+      tier: 4,
+      combo: g.combo,
+      comboStep: comboStep
+    });
+
+    for (var i = 0; i < g.bricks.length; i++) {
+      var nb = g.bricks[i];
+      if (!nb.alive || nb.type === 9 || nb.type === 5) continue;
+      if (Math.abs(nb.row - cur.row) <= 1 && Math.abs(nb.col - cur.col) <= 1) {
+        if (nb.type === 4) {
+          var key = nb.row + "," + nb.col;
+          if (!visited[key]) {
+            visited[key] = true;
+            queue.push(nb);
+          }
+        } else {
+          nb.hp -= 1;
+          if (nb.hp <= 0) {
+            nb.alive = false;
+            g.score += nb.points * g.comboMult;
+            maybeDropCapsule(g, nb.x + nb.w / 2, nb.y + nb.h / 2);
+          } else {
+            g.score += 10 * g.comboMult;
+          }
+        }
+      }
+    }
+  }
+  checkExtraLife(g);
+}
+
+function damageBrick(g, hitB) {
+  var comboStep = bumpCombo(g);
+  g.stallTime = 0;
+  if (hitB.type === 4) {
+    detonateFuse(g, hitB, comboStep);
+  } else {
+    hitB.hp -= 1;
+    if (hitB.hp <= 0) {
+      hitB.alive = false;
+      g.score += hitB.points * g.comboMult;
+      g.events.push({
+        type: "brick_break",
+        x: hitB.x + hitB.w / 2,
+        y: hitB.y + hitB.h / 2,
+        tier: hitB.type,
+        combo: g.combo,
+        comboStep: comboStep
+      });
+      maybeDropCapsule(g, hitB.x + hitB.w / 2, hitB.y + hitB.h / 2);
+    } else {
+      g.score += 10 * g.comboMult;
+      g.events.push({
+        type: "brick_hit",
+        x: hitB.x + hitB.w / 2,
+        y: hitB.y + hitB.h / 2,
+        tier: hitB.type,
+        combo: g.combo,
+        comboStep: comboStep
+      });
+    }
+    checkExtraLife(g);
+  }
 }
 
 function relCapsuleDistSq(rx0, ry0, rx1, ry1, halfSeg, pCy) {
@@ -305,13 +668,43 @@ function relCapsuleDistSq(rx0, ry0, rx1, ry1, halfSeg, pCy) {
 }
 
 function substep(g, subDt, input, events) {
-  var minX = PADDLE_W / 2;
-  var maxX = FIELD_W - PADDLE_W / 2;
+  var pw = g.paddleW || PADDLE_W;
+  var minX = pw / 2;
+  var maxX = FIELD_W - pw / 2;
   var prevPaddleX = g.paddleX;
-  var b0 = g.balls[0];
 
-  if (b0.paddleCooldown > 0) {
-    b0.paddleCooldown = Math.max(0, b0.paddleCooldown - subDt);
+  if (g.laserCooldown > 0) {
+    g.laserCooldown = Math.max(0, g.laserCooldown - subDt);
+  }
+
+  // Update power-up & combo timers during play
+  if (g.mode === "play") {
+    if (g.timers.wide > 0) {
+      g.timers.wide = Math.max(0, g.timers.wide - subDt);
+      if (g.timers.wide === 0) {
+        g.paddleW = PADDLE_W;
+        pw = PADDLE_W;
+        minX = pw / 2;
+        maxX = FIELD_W - pw / 2;
+      }
+    }
+    if (g.timers.laser > 0) g.timers.laser = Math.max(0, g.timers.laser - subDt);
+    if (g.timers.catch > 0) g.timers.catch = Math.max(0, g.timers.catch - subDt);
+    if (g.timers.slow > 0) {
+      g.timers.slow = Math.max(0, g.timers.slow - subDt);
+      if (g.timers.slow === 0) {
+        g.speed = effectiveSpeed(g);
+        for (var si = 0; si < g.balls.length; si++) enforceBallVelocity(g, g.balls[si]);
+      }
+    }
+    if (g.timers.shield > 0) {
+      g.timers.shield = Math.max(0, g.timers.shield - subDt);
+      if (g.timers.shield === 0) g.shieldActive = false;
+    }
+    if (g.combo > 0) {
+      g.comboTimer -= subDt;
+      if (g.comboTimer <= 0) resetCombo(g);
+    }
   }
 
   if (input && input.targetX !== null && input.targetX !== undefined && isFinite(input.targetX)) {
@@ -344,8 +737,9 @@ function substep(g, subDt, input, events) {
   }
 
   if (g.mode === "ready") {
-    b0.x = g.paddleX;
-    b0.y = BALL_HELD_Y;
+    var bHeld = g.balls[0];
+    bHeld.x = g.paddleX;
+    bHeld.y = BALL_HELD_Y;
     g.aimAngle += (g.aimDir || 1) * 0.9 * subDt;
     if (g.aimAngle >= 0.52) {
       g.aimAngle = 0.52;
@@ -361,246 +755,364 @@ function substep(g, subDt, input, events) {
   if (g.mode !== "play") return;
 
   g.stallTime = (g.stallTime || 0) + subDt;
-
-  var prevX = b0.x;
-  var prevY = b0.y;
-  b0.x += b0.vx * subDt;
-  b0.y += b0.vy * subDt;
-  syncBallsToTop(g);
-
-  // Walls: clamp position and set velocity sign explicitly
-  if (b0.x - BALL_R <= 0) {
-    b0.x = BALL_R;
-    g.vx = Math.abs(b0.vx);
-    g.vy = b0.vy;
-    enforceVelocity(g);
-    applyStallNudge(g);
-    events.wallHit = true;
-    events.wallContacts += 1;
-    g.events.push({ type: "wall_hit", x: b0.x, y: b0.y, tier: 0, combo: 0 });
-  } else if (b0.x + BALL_R >= FIELD_W) {
-    b0.x = FIELD_W - BALL_R;
-    g.vx = -Math.abs(b0.vx);
-    g.vy = b0.vy;
-    enforceVelocity(g);
-    applyStallNudge(g);
-    events.wallHit = true;
-    events.wallContacts += 1;
-    g.events.push({ type: "wall_hit", x: b0.x, y: b0.y, tier: 0, combo: 0 });
+  var nextSpd = effectiveSpeed(g);
+  if (Math.abs(nextSpd - g.speed) > 1e-6) {
+    g.speed = nextSpd;
+    for (var sbi = 0; sbi < g.balls.length; sbi++) {
+      enforceBallVelocity(g, g.balls[sbi]);
+    }
   }
 
-  if (b0.y - BALL_R <= 0) {
-    b0.y = BALL_R;
-    g.vx = b0.vx;
-    g.vy = Math.abs(b0.vy);
-    enforceVelocity(g);
-    applyStallNudge(g);
-    events.wallHit = true;
-    events.wallContacts += 1;
-    g.events.push({ type: "wall_hit", x: b0.x, y: b0.y, tier: 0, combo: 0 });
+  // Move Slider bricks along their clear tracks
+  for (var sli = 0; sli < g.bricks.length; sli++) {
+    var sb = g.bricks[sli];
+    if (sb.alive && sb.type === 6 && sb.maxX > sb.minX) {
+      sb.x += sb.vx * subDt;
+      if (sb.x <= sb.minX) {
+        sb.x = sb.minX;
+        sb.vx = Math.abs(sb.vx);
+      } else if (sb.x >= sb.maxX) {
+        sb.x = sb.maxX;
+        sb.vx = -Math.abs(sb.vx);
+      }
+    }
   }
-  syncBallsToTop(g);
 
-  // Paddle = swept full-capsule collision (fixes lower-capsule pass-through)
+  // Update falling capsules
+  for (var ci = g.capsules.length - 1; ci >= 0; ci--) {
+    var cap = g.capsules[ci];
+    cap.y += cap.vy * subDt;
+    var pLeft = g.paddleX - pw / 2;
+    var pRight = g.paddleX + pw / 2;
+    if (
+      cap.x + CAPSULE_W / 2 >= pLeft &&
+      cap.x - CAPSULE_W / 2 <= pRight &&
+      cap.y + CAPSULE_H / 2 >= PADDLE_Y &&
+      cap.y - CAPSULE_H / 2 <= PADDLE_Y + PADDLE_H
+    ) {
+      applyPowerup(g, cap.kind);
+      g.capsules.splice(ci, 1);
+    } else if (cap.y - CAPSULE_H / 2 > FIELD_H) {
+      g.capsules.splice(ci, 1);
+    }
+  }
+
+  // Update laser bolts
+  for (var li = g.bolts.length - 1; li >= 0; li--) {
+    var bolt = g.bolts[li];
+    bolt.y += bolt.vy * subDt;
+    if (bolt.y + BOLT_H < 0) {
+      g.bolts.splice(li, 1);
+      continue;
+    }
+    var boltHit = false;
+    for (var bi2 = 0; bi2 < g.bricks.length; bi2++) {
+      var br2 = g.bricks[bi2];
+      if (!br2.alive) continue;
+      if (
+        bolt.x + BOLT_W / 2 >= br2.x &&
+        bolt.x - BOLT_W / 2 <= br2.x + br2.w &&
+        bolt.y <= br2.y + br2.h &&
+        bolt.y + BOLT_H >= br2.y
+      ) {
+        if (br2.type !== 9 && br2.type !== 5) {
+          damageBrick(g, br2);
+          events.brickHit = true;
+        }
+        boltHit = true;
+        break;
+      }
+    }
+    if (boltHit) g.bolts.splice(li, 1);
+  }
+
+  // Step all active balls (use current g.paddleW in case a Wide capsule was just caught)
+  var curPw = g.paddleW || PADDLE_W;
   var capR = PADDLE_H / 2;
-  var halfSeg = PADDLE_W / 2 - capR;
+  var halfSeg = curPw / 2 - capR;
   var pCy = PADDLE_Y + capR;
   var hitR = BALL_R + capR;
-  if (b0.paddleCooldown <= 0 && b0.vy > 0 && prevY <= pCy + hitR) {
-    var distSq = Math.min(
-      relCapsuleDistSq(
-        prevX - prevPaddleX, prevY,
-        b0.x - g.paddleX, b0.y,
-        halfSeg, pCy
-      ),
-      relCapsuleDistSq(
-        prevX - g.paddleX, prevY,
-        b0.x - g.paddleX, b0.y,
-        halfSeg, pCy
-      )
-    );
-    if (distSq < hitR * hitR) {
-      b0.x = clamp(b0.x, BALL_R, FIELD_W - BALL_R);
-      b0.y = Math.max(BALL_R, Math.min(b0.y, pCy - hitR - 0.01));
 
-      var hit = clamp((b0.x - g.paddleX) / (PADDLE_W / 2), -1, 1);
-      var absHit = Math.abs(hit);
-      var sweetSpot = absHit >= 0.35 && absHit <= 0.55;
-      var maxFromVertRad = ((90 - MIN_VY_DEG) * Math.PI) / 180;
-      var angle;
-      if (sweetSpot) {
-        var sweetDeg = 38 + ((absHit - 0.35) / 0.20) * 14;
-        angle = (hit < 0 ? -1 : 1) * ((sweetDeg * Math.PI) / 180);
-      } else {
-        angle = hit * maxFromVertRad;
+  for (var bi = g.balls.length - 1; bi >= 0; bi--) {
+    var b0 = g.balls[bi];
+    if (b0.paddleCooldown > 0) {
+      b0.paddleCooldown = Math.max(0, b0.paddleCooldown - subDt);
+    }
+
+    if (b0.caught) {
+      b0.x = clamp(g.paddleX + b0.catchOffset, BALL_R, FIELD_W - BALL_R);
+      b0.y = BALL_HELD_Y;
+      b0.catchTimer -= subDt;
+      g.aimAngle += (g.aimDir || 1) * 0.9 * subDt;
+      if (g.aimAngle >= 0.52) { g.aimAngle = 0.52; g.aimDir = -1; }
+      else if (g.aimAngle <= -0.52) { g.aimAngle = -0.52; g.aimDir = 1; }
+      if (b0.catchTimer <= 0) {
+        b0.caught = false;
+        b0.vx = g.speed * Math.sin(g.aimAngle);
+        b0.vy = -g.speed * Math.cos(g.aimAngle);
+        b0.paddleCooldown = PADDLE_COOLDOWN;
+        enforceBallVelocity(g, b0);
       }
-
-      // Transfer subtle paddle English (±12° max)
-      var englishRad = clamp((g.paddleVx || 0) / PADDLE_SPEED, -1, 1) * ((MAX_ENGLISH_DEG * Math.PI) / 180);
-      angle += englishRad;
-
-      g.speed = roundSpeed(g.round);
-      g.vx = g.speed * Math.sin(angle);
-      g.vy = -Math.abs(g.speed * Math.cos(angle));
-      enforceVelocity(g);
-      applyStallNudge(g);
-      b0.paddleCooldown = PADDLE_COOLDOWN;
-      syncBallsToTop(g);
-      events.paddleHit = true;
-      events.paddleContacts += 1;
-      g.events.push({ type: "paddle_hit", x: b0.x, y: b0.y, tier: 0, combo: 0, sweetSpot: sweetSpot });
-    }
-  }
-
-  // Brick collisions: circle vs AABB closest point, max one brick response per substep
-  var bestIdx = -1;
-  var bestDistSq = BALL_R * BALL_R;
-  var bestCx = 0;
-  var bestCy = 0;
-  for (var i = 0; i < g.bricks.length; i++) {
-    var b = g.bricks[i];
-    if (!b.alive) continue;
-    var bx = clamp(b0.x, b.x, b.x + b.w);
-    var by = clamp(b0.y, b.y, b.y + b.h);
-    var bdx = b0.x - bx;
-    var bdy = b0.y - by;
-    var bDistSq = bdx * bdx + bdy * bdy;
-    if (bDistSq < bestDistSq) {
-      bestDistSq = bDistSq;
-      bestIdx = i;
-      bestCx = bx;
-      bestCy = by;
-    }
-  }
-
-  if (bestIdx >= 0) {
-    var hitB = g.bricks[bestIdx];
-    var hdx = b0.x - bestCx;
-    var hdy = b0.y - bestCy;
-    var bnx = 0;
-    var bny = 0;
-    if (bestDistSq > 1e-12) {
-      var bDist = Math.sqrt(bestDistSq);
-      bnx = hdx / bDist;
-      bny = hdy / bDist;
-    } else {
-      var penLeft = b0.x - hitB.x;
-      var penRight = hitB.x + hitB.w - b0.x;
-      var penTop = b0.y - hitB.y;
-      var penBot = hitB.y + hitB.h - b0.y;
-      var minPen = Math.min(penLeft, penRight, penTop, penBot);
-      if (minPen === penLeft) bnx = -1;
-      else if (minPen === penRight) bnx = 1;
-      else if (minPen === penTop) bny = -1;
-      else bny = 1;
+      continue;
     }
 
-    b0.x = clamp(bestCx + bnx * (BALL_R + 0.01), BALL_R, FIELD_W - BALL_R);
-    b0.y = Math.max(BALL_R, bestCy + bny * (BALL_R + 0.01));
+    var prevX = b0.x;
+    var prevY = b0.y;
+    b0.x += b0.vx * subDt;
+    b0.y += b0.vy * subDt;
 
-    var vDotN = b0.vx * bnx + b0.vy * bny;
-    if (vDotN < 0) {
-      g.vx = b0.vx - 2 * vDotN * bnx;
-      g.vy = b0.vy - 2 * vDotN * bny;
-      enforceVelocity(g);
+    // Walls
+    if (b0.x - BALL_R <= 0) {
+      b0.x = BALL_R;
+      b0.vx = Math.abs(b0.vx);
+      enforceBallVelocity(g, b0);
+      applyStallNudge(g, b0);
+      applyTailAssist(g, b0);
+      events.wallHit = true;
+      events.wallContacts += 1;
+      g.events.push({ type: "wall_hit", x: b0.x, y: b0.y, tier: 0, combo: g.combo });
+    } else if (b0.x + BALL_R >= FIELD_W) {
+      b0.x = FIELD_W - BALL_R;
+      b0.vx = -Math.abs(b0.vx);
+      enforceBallVelocity(g, b0);
+      applyStallNudge(g, b0);
+      applyTailAssist(g, b0);
+      events.wallHit = true;
+      events.wallContacts += 1;
+      g.events.push({ type: "wall_hit", x: b0.x, y: b0.y, tier: 0, combo: g.combo });
+    }
 
-      if (hitB.type !== 9) {
-        g.stallTime = 0;
-        hitB.hp -= 1;
-        if (hitB.hp <= 0) {
-          hitB.alive = false;
-          g.score += hitB.points;
-          g.events.push({ type: "brick_break", x: hitB.x + hitB.w / 2, y: hitB.y + hitB.h / 2, tier: hitB.type, combo: 0 });
+    if (b0.y - BALL_R <= 0) {
+      b0.y = BALL_R;
+      b0.vy = Math.abs(b0.vy);
+      enforceBallVelocity(g, b0);
+      applyStallNudge(g, b0);
+      applyTailAssist(g, b0);
+      events.wallHit = true;
+      events.wallContacts += 1;
+      g.events.push({ type: "wall_hit", x: b0.x, y: b0.y, tier: 0, combo: g.combo });
+    }
+
+    // Floor Shield bounce
+    if (g.shieldActive && b0.vy > 0 && b0.y + BALL_R >= SHIELD_Y) {
+      b0.y = SHIELD_Y - BALL_R - 0.01;
+      b0.vy = -Math.abs(b0.vy);
+      enforceBallVelocity(g, b0);
+      g.shieldActive = false;
+      g.timers.shield = 0;
+      g.events.push({ type: "shield_bounce", x: b0.x, y: SHIELD_Y, tier: 0, combo: g.combo });
+    }
+
+    // Paddle = swept full-capsule collision
+    if (b0.paddleCooldown <= 0 && b0.vy > 0 && prevY <= pCy + hitR) {
+      var distSq = Math.min(
+        relCapsuleDistSq(prevX - prevPaddleX, prevY, b0.x - g.paddleX, b0.y, halfSeg, pCy),
+        relCapsuleDistSq(prevX - g.paddleX, prevY, b0.x - g.paddleX, b0.y, halfSeg, pCy)
+      );
+      if (distSq < hitR * hitR) {
+        b0.x = clamp(b0.x, BALL_R, FIELD_W - BALL_R);
+        b0.y = Math.max(BALL_R, Math.min(b0.y, pCy - hitR - 0.01));
+        resetCombo(g);
+
+        if (g.timers.catch > 0) {
+          b0.caught = true;
+          b0.catchOffset = b0.x - g.paddleX;
+          b0.catchTimer = 3.0;
+          b0.vx = 0;
+          b0.vy = 0;
+          b0.paddleCooldown = PADDLE_COOLDOWN;
         } else {
-          g.score += 10;
-          g.events.push({ type: "brick_hit", x: hitB.x + hitB.w / 2, y: hitB.y + hitB.h / 2, tier: hitB.type, combo: 0 });
+          var hit = clamp((b0.x - g.paddleX) / (curPw / 2), -1, 1);
+          var absHit = Math.abs(hit);
+          var sweetSpot = absHit >= 0.35 && absHit <= 0.55;
+          var maxFromVertRad = ((90 - MIN_VY_DEG) * Math.PI) / 180;
+          var angle;
+          if (sweetSpot) {
+            var sweetDeg = 38 + ((absHit - 0.35) / 0.20) * 14;
+            angle = (hit < 0 ? -1 : 1) * ((sweetDeg * Math.PI) / 180);
+          } else {
+            angle = hit * maxFromVertRad;
+          }
+          var englishRad = clamp((g.paddleVx || 0) / PADDLE_SPEED, -1, 1) * ((MAX_ENGLISH_DEG * Math.PI) / 180);
+          angle += englishRad;
+
+          b0.vx = g.speed * Math.sin(angle);
+          b0.vy = -Math.abs(g.speed * Math.cos(angle));
+          enforceBallVelocity(g, b0);
+          applyStallNudge(g, b0);
+          applyTailAssist(g, b0);
+          b0.paddleCooldown = PADDLE_COOLDOWN;
         }
-        checkExtraLife(g);
-      } else {
-        g.events.push({ type: "brick_hit", x: hitB.x + hitB.w / 2, y: hitB.y + hitB.h / 2, tier: 9, combo: 0 });
+        events.paddleHit = true;
+        events.paddleContacts += 1;
+        g.events.push({ type: "paddle_hit", x: b0.x, y: b0.y, tier: 0, combo: g.combo, sweetSpot: !!sweetSpot });
       }
-      events.brickHit = true;
-      events.brickContacts += 1;
-      events.lastBrick = { idx: bestIdx, nx: bnx, ny: bny };
     }
 
-    // Separation-only pass so pushing out of one brick never wedges into an adjacent brick
-    for (var pass = 0; pass < 2; pass++) {
-      var movedSep = false;
-      for (var j = 0; j < g.bricks.length; j++) {
-        var ob = g.bricks[j];
-        if (!ob.alive) continue;
-        var ocx = clamp(b0.x, ob.x, ob.x + ob.w);
-        var ocy = clamp(b0.y, ob.y, ob.y + ob.h);
-        var odx = b0.x - ocx;
-        var ody = b0.y - ocy;
-        var od2 = odx * odx + ody * ody;
-        if (od2 < (BALL_R - 0.02) * (BALL_R - 0.02)) {
-          if (pass === 0 && od2 > 1e-12) {
-            var od = Math.sqrt(od2);
-            b0.x = clamp(ocx + (odx / od) * (BALL_R + 0.01), BALL_R, FIELD_W - BALL_R);
-            b0.y = Math.max(BALL_R, ocy + (ody / od) * (BALL_R + 0.01));
-          } else {
-            var pTop = b0.y - ob.y;
-            var pBot = ob.y + ob.h - b0.y;
-            b0.y = pTop < pBot ? Math.max(BALL_R, ob.y - BALL_R - 0.01) : ob.y + ob.h + BALL_R + 0.01;
-          }
-          movedSep = true;
-        }
+    // Brick collisions: circle vs AABB closest point, max one brick response per substep
+    var bestIdx = -1;
+    var bestDistSq = BALL_R * BALL_R;
+    var bestCx = 0;
+    var bestCy = 0;
+    for (var i = 0; i < g.bricks.length; i++) {
+      var b = g.bricks[i];
+      if (!b.alive) continue;
+      var bx = clamp(b0.x, b.x, b.x + b.w);
+      var by = clamp(b0.y, b.y, b.y + b.h);
+      var bdx = b0.x - bx;
+      var bdy = b0.y - by;
+      var bDistSq = bdx * bdx + bdy * bdy;
+      if (bDistSq < bestDistSq) {
+        bestDistSq = bDistSq;
+        bestIdx = i;
+        bestCx = bx;
+        bestCy = by;
       }
-      if (!movedSep) break;
+    }
+
+    if (bestIdx >= 0) {
+      var hitB = g.bricks[bestIdx];
+      var hdx = b0.x - bestCx;
+      var hdy = b0.y - bestCy;
+      var bnx = 0;
+      var bny = 0;
+      if (bestDistSq > 1e-12) {
+        var bDist = Math.sqrt(bestDistSq);
+        bnx = hdx / bDist;
+        bny = hdy / bDist;
+      } else {
+        var penLeft = b0.x - hitB.x;
+        var penRight = hitB.x + hitB.w - b0.x;
+        var penTop = b0.y - hitB.y;
+        var penBot = hitB.y + hitB.h - b0.y;
+        var minPen = Math.min(penLeft, penRight, penTop, penBot);
+        if (minPen === penLeft) bnx = -1;
+        else if (minPen === penRight) bnx = 1;
+        else if (minPen === penTop) bny = -1;
+        else bny = 1;
+      }
+
+      b0.x = clamp(bestCx + bnx * (BALL_R + 0.01), BALL_R, FIELD_W - BALL_R);
+      b0.y = Math.max(BALL_R, bestCy + bny * (BALL_R + 0.01));
+
+      var vDotN = b0.vx * bnx + b0.vy * bny;
+      if (vDotN < 0) {
+        b0.vx = b0.vx - 2 * vDotN * bnx;
+        b0.vy = b0.vy - 2 * vDotN * bny;
+        enforceBallVelocity(g, b0);
+
+        if (hitB.type === 5) {
+          g.score += 25 * g.comboMult;
+          checkExtraLife(g);
+          g.events.push({ type: "prism_hit", x: hitB.x + hitB.w / 2, y: hitB.y + hitB.h / 2, tier: 5, combo: g.combo });
+        } else if (hitB.type === 9) {
+          g.events.push({ type: "brick_hit", x: hitB.x + hitB.w / 2, y: hitB.y + hitB.h / 2, tier: 9, combo: g.combo, comboStep: 1 });
+        } else {
+          damageBrick(g, hitB);
+        }
+        events.brickHit = true;
+        events.brickContacts += 1;
+        events.lastBrick = { idx: bestIdx, nx: bnx, ny: bny };
+      }
+
+      // Separation-only pass
+      for (var pass = 0; pass < 3; pass++) {
+        var movedSep = false;
+        for (var j = 0; j < g.bricks.length; j++) {
+          var ob = g.bricks[j];
+          if (!ob.alive) continue;
+          var ocx = clamp(b0.x, ob.x, ob.x + ob.w);
+          var ocy = clamp(b0.y, ob.y, ob.y + ob.h);
+          var odx = b0.x - ocx;
+          var ody = b0.y - ocy;
+          var od2 = odx * odx + ody * ody;
+          if (od2 < (BALL_R - 0.02) * (BALL_R - 0.02)) {
+            if (pass === 0 && od2 > 1e-12) {
+              var od = Math.sqrt(od2);
+              b0.x = clamp(ocx + (odx / od) * (BALL_R + 0.01), BALL_R, FIELD_W - BALL_R);
+              b0.y = Math.max(BALL_R, ocy + (ody / od) * (BALL_R + 0.01));
+            } else {
+              var pTop = b0.y - ob.y;
+              var pBot = ob.y + ob.h - b0.y;
+              b0.y = pTop < pBot ? Math.max(BALL_R, ob.y - BALL_R - 0.01) : ob.y + ob.h + BALL_R + 0.01;
+            }
+            movedSep = true;
+          }
+        }
+        if (!movedSep) break;
+      }
+    }
+
+    if (b0.x < BALL_R) b0.x = BALL_R;
+    else if (b0.x > FIELD_W - BALL_R) b0.x = FIELD_W - BALL_R;
+    if (b0.y < BALL_R) b0.y = BALL_R;
+
+    // Bottom miss check
+    if (b0.y - BALL_R > FIELD_H) {
+      if (g.balls.length > 1) {
+        g.balls.splice(bi, 1);
+      } else {
+        g.lives -= 1;
+        g.stallTime = 0;
+        clearPowerupsForReset(g);
+        events.lifeLost = true;
+        g.events.push({ type: "life_lost", x: b0.x, y: FIELD_H, tier: 0, combo: 0 });
+        if (g.lives <= 0) {
+          g.lives = 0;
+          g.mode = "over";
+          b0.vx = 0;
+          b0.vy = 0;
+          syncBallsToTop(g);
+          events.gameOver = true;
+          g.events.push({ type: "game_over", x: b0.x, y: FIELD_H, tier: g.round, combo: 0 });
+        } else {
+          g.mode = "ready";
+          b0.vx = 0;
+          b0.vy = 0;
+          b0.paddleCooldown = 0;
+          b0.caught = false;
+          b0.x = g.paddleX;
+          b0.y = BALL_HELD_Y;
+          syncBallsToTop(g);
+        }
+        return;
+      }
     }
   }
 
-  // Re-clamp walls after brick/paddle push-out
-  if (b0.x < BALL_R) b0.x = BALL_R;
-  else if (b0.x > FIELD_W - BALL_R) b0.x = FIELD_W - BALL_R;
-  if (b0.y < BALL_R) b0.y = BALL_R;
+  syncBallsToTop(g);
+  var endSpd = effectiveSpeed(g);
+  g.speed = endSpd;
+  for (var ebi = 0; ebi < g.balls.length; ebi++) {
+    var eb = g.balls[ebi];
+    if (!eb.caught && Math.abs(Math.sqrt(eb.vx * eb.vx + eb.vy * eb.vy) - endSpd) > 0.05) {
+      enforceBallVelocity(g, eb);
+    }
+  }
   syncBallsToTop(g);
 
-  // Round clear (steel bricks excluded)
-  if (!remainingBreakable(g.bricks)) {
+  // Round clear (Steel & Prism excluded)
+  if (remainingBreakableCount(g.bricks) === 0) {
     g.round += 1;
     var nextLayout = buildBricks(g.round);
     g.roundName = nextLayout.name;
     g.bricks = nextLayout.bricks;
-    g.speed = roundSpeed(g.round);
     g.stallTime = 0;
+    clearPowerupsForReset(g);
     g.mode = "ready";
-    b0.paddleCooldown = 0;
-    b0.vx = 0;
-    b0.vy = 0;
-    b0.x = g.paddleX;
-    b0.y = BALL_HELD_Y;
+    g.balls = [{
+      x: g.paddleX,
+      y: BALL_HELD_Y,
+      vx: 0,
+      vy: 0,
+      paddleCooldown: 0,
+      caught: false,
+      catchOffset: 0,
+      catchTimer: 0
+    }];
     syncBallsToTop(g);
     events.roundCleared = true;
-    g.events.push({ type: "round_clear", x: b0.x, y: b0.y, tier: g.round, combo: 0 });
-    return;
-  }
-
-  // Bottom miss
-  if (b0.y - BALL_R > FIELD_H) {
-    g.lives -= 1;
-    g.stallTime = 0;
-    events.lifeLost = true;
-    g.events.push({ type: "life_lost", x: b0.x, y: FIELD_H, tier: 0, combo: 0 });
-    if (g.lives <= 0) {
-      g.lives = 0;
-      g.mode = "over";
-      b0.vx = 0;
-      b0.vy = 0;
-      syncBallsToTop(g);
-      events.gameOver = true;
-      g.events.push({ type: "game_over", x: b0.x, y: FIELD_H, tier: g.round, combo: 0 });
-    } else {
-      g.mode = "ready";
-      b0.vx = 0;
-      b0.vy = 0;
-      b0.paddleCooldown = 0;
-      b0.x = g.paddleX;
-      b0.y = BALL_HELD_Y;
-      syncBallsToTop(g);
-    }
+    g.events.push({ type: "round_clear", x: g.paddleX, y: BALL_HELD_Y, tier: g.round, combo: 0 });
   }
 }
 
@@ -621,6 +1133,13 @@ function step(g, dt, input) {
 
   g.events = [];
   syncTopToBalls(g);
+
+  if (input && input.fire) {
+    if (g.mode === "play") {
+      releaseCaughtBalls(g);
+      fireLaser(g);
+    }
+  }
 
   if (!isFinite(dt) || dt < 0) {
     dt = 0;
