@@ -105,8 +105,14 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
 
   const panel = readText("Panel.qml");
   assert(!panel.includes("Frame" + "Animation"), "Panel.qml must not use FrameAnimation");
+  assert(!panel.includes("shadow" + "Blur"), "Panel.qml must not use shadowBlur");
+  assert(panel.includes("backdropCanvas") && panel.includes("gameCanvas"), "Panel.qml missing two-layer Canvas");
+  assert(/running:\s*root\.opened\s*&&\s*root\.showTitle/.test(panel), "attractLoop must be gated on root.opened && root.showTitle");
+  for (const objName of ["sfxToggle", "musicToggle", "reduceEffectsToggle", "titleOverlay", "playButton"]) {
+    assert(panel.includes(`"${objName}"`), `Panel.qml missing ${objName}`);
+  }
   const proofLogs = [
-    "quattronoid: build 0.2.0-c5",
+    "quattronoid: build 0.2.0-c6",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
@@ -591,6 +597,85 @@ check("sim (k) roundSpeed monotonic & cap", () => {
     prev = cur;
   }
   assert(hitCap, "speed never reached MAX_SPEED by round 40");
+});
+
+// 4l. c6 Lower-capsule swept fix, balls[]/events schema, English, sweet-spot, aimAngle & stall watchdog
+check("sim (l) c6 lower-capsule, balls[], events, English & watchdog", () => {
+  const capR = Noid.PADDLE_H / 2;
+  const pCy = Noid.PADDLE_Y + capR;
+  const hitR = Noid.BALL_R + capR;
+
+  // 1) Low glancing hit at pCy + 2 bounces cleanly upward with ballY <= pCy - hitR
+  const g1 = Noid.newGame(10);
+  g1.mode = "play";
+  g1.paddleX = 240;
+  g1.ballX = 240 + Noid.PADDLE_W / 2 - 1;
+  g1.ballY = pCy + 2;
+  g1.vx = -60;
+  g1.vy = 290;
+  Noid.enforceVelocity(g1);
+  const ev1 = Noid.step(g1, 1 / 240, { left: false, right: false, targetX: null });
+  assert(ev1.paddleHit && g1.vy < 0, "low glancing hit at pCy+2 must bounce upward");
+  assert(g1.ballY <= pCy - hitR, `ballY must resolve <= pCy - hitR, got ${g1.ballY}`);
+
+  // 1b) Side-cap sweep at pCy + capR + 2 with dist < hitR bounces cleanly upward
+  const g1b = Noid.newGame(14);
+  g1b.mode = "play";
+  g1b.paddleX = 240;
+  g1b.ballX = 240 + (Noid.PADDLE_W / 2 - capR) + 4;
+  g1b.ballY = pCy + capR + 2;
+  g1b.vx = -40;
+  g1b.vy = 290;
+  Noid.enforceVelocity(g1b);
+  const ev1b = Noid.step(g1b, 1 / 240, { left: false, right: false, targetX: null });
+  assert(ev1b.paddleHit && g1b.vy < 0, "side-cap sweep at pCy+capR+2 must bounce upward");
+  assert(g1b.ballY <= pCy - hitR, `side-cap ballY must resolve <= pCy - hitR, got ${g1b.ballY}`);
+
+  // 2) Already-missed ball strictly below capsule (prevY = pCy + hitR + 2) passes without snapping upward
+  const g2 = Noid.newGame(11);
+  g2.mode = "play";
+  g2.paddleX = 240;
+  g2.ballX = 240;
+  g2.ballY = pCy + hitR + 2;
+  g2.vx = 20;
+  g2.vy = 295;
+  Noid.enforceVelocity(g2);
+  const ev2 = Noid.step(g2, 1 / 240, { left: false, right: false, targetX: null });
+  assert(!ev2.paddleHit && g2.vy > 0, "already-missed ball must not snap upward");
+
+  // 3) balls[] & events schema + sync
+  assert(Array.isArray(g1.balls) && g1.balls.length === 1, "g.balls must have length 1");
+  assert(g1.balls[0].x === g1.ballX && g1.balls[0].y === g1.ballY, "g.balls[0] out of sync");
+  assert(Array.isArray(g1.events) && g1.events.some(e => e.type === "paddle_hit"), "g.events missing paddle_hit");
+
+  // 4) Sweet spot tag at 0.35 <= |hit| <= 0.55 & English bounded
+  const g3 = Noid.newGame(12);
+  g3.mode = "play";
+  g3.paddleX = 240;
+  g3.ballX = 240 + 0.45 * (Noid.PADDLE_W / 2);
+  g3.ballY = pCy - hitR + 1;
+  g3.vx = 0;
+  g3.vy = 300;
+  Noid.enforceVelocity(g3);
+  const ev3 = Noid.step(g3, 1 / 240, { left: false, right: true, targetX: null });
+  assert(ev3.paddleHit, "sweet-spot hit expected");
+  const ph = g3.events.find(e => e.type === "paddle_hit");
+  assert(ph && ph.sweetSpot === true, "sweetSpot tag expected on 0.45 hit");
+
+  // 5) Launch aim direction changes in ready & stall watchdog nudges after 12s
+  const g4 = Noid.newGame(13);
+  const aim0 = g4.aimAngle;
+  Noid.step(g4, 0.05, { left: false, right: false, targetX: null });
+  assert(g4.aimAngle !== aim0, "aimAngle should oscillate in ready");
+  Noid.launch(g4);
+  g4.stallTime = 12.1;
+  g4.ballX = Noid.BALL_R + 1;
+  g4.ballY = 300;
+  g4.vx = -200;
+  g4.vy = 200;
+  Noid.enforceVelocity(g4);
+  Noid.step(g4, 1 / 60, { left: false, right: false, targetX: null });
+  assert(g4.stallTime < 1.0, "stall watchdog should reset stallTime after nudge");
 });
 
 console.log(`${passed}/${total} checks passed`);

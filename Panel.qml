@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c5"
+  readonly property string buildTag: "0.2.0-c6"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c5
+    // quattronoid: build 0.2.0-c6
     console.log("quattronoid: build " + root.buildTag)
     root.rebuildBricks()
   }
@@ -45,10 +45,22 @@ Item {
   property string fontFamily: Style.font.menuFamily
   property int contentMargin: Style.spacing.panelPadding
 
+  onAccentChanged: {
+    backdropCanvas.requestPaint()
+    titleLogoCanvas.requestPaint()
+  }
+
   function mix(a, b, t) {
     return Qt.rgba(a.r + (b.r - a.r) * t,
                    a.g + (b.g - a.g) * t,
                    a.b + (b.b - a.b) * t, 1)
+  }
+
+  function rgbaStr(c, alpha) {
+    var r = Math.round(c.r * 255)
+    var g = Math.round(c.g * 255)
+    var b = Math.round(c.b * 255)
+    return "rgba(" + r + "," + g + "," + b + "," + alpha + ")"
   }
 
   component BrickFace: Rectangle {
@@ -73,7 +85,6 @@ Item {
     border.width: brickType === 2 ? 1 : 0
     border.color: root.foreground
 
-    // Type 2 (Tough): inner outline ring (double border)
     Rectangle {
       visible: bf.brickType === 2
       anchors.fill: parent
@@ -86,7 +97,6 @@ Item {
       opacity: 0.65
     }
 
-    // Type 3 (Armored): 4 corner rivets + 2 short diagonal stripes
     Repeater {
       model: bf.brickType === 3 ? 4 : 0
       Rectangle {
@@ -116,7 +126,6 @@ Item {
       }
     }
 
-    // Type 9 (Steel): X of two thin rotated bars
     Repeater {
       model: bf.brickType === 9 ? 2 : 0
       Rectangle {
@@ -131,7 +140,6 @@ Item {
       }
     }
 
-    // Damage cracks: one thin rotated bar per lost hp
     Repeater {
       model: bf.lostHp
       Rectangle {
@@ -149,6 +157,10 @@ Item {
   }
 
   // --------------------------------------------------------------- game state
+  property bool showTitle: true
+  property var attractGame: Noid.newGame(42)
+  property double attractLastMs: Date.now()
+
   property var game: Noid.newGame(1)
   property string mode: "ready"
   property bool paused: false
@@ -160,6 +172,7 @@ Item {
   property real ballX: Noid.FIELD_W / 2
   property real ballY: Noid.BALL_HELD_Y
   property real paddleX: Noid.FIELD_W / 2
+  property real aimAngle: 0.25
   property var brickView: []
 
   property bool keyLeft: false
@@ -176,6 +189,11 @@ Item {
   property bool scoresLoaded: false
   property bool enteringInitials: false
   property bool scoreSavedThisGame: false
+
+  property bool sfxEnabled: true
+  property bool musicEnabled: true
+  property bool reduceEffects: false
+  property bool settingsDirty: false
 
   property bool audioManifestOk: false
   property var audioManifest: ({})
@@ -208,6 +226,7 @@ Item {
     root.ballX = root.game.ballX
     root.ballY = root.game.ballY
     root.paddleX = root.game.paddleX
+    root.aimAngle = root.game.aimAngle
   }
 
   function rebuildBricks() {
@@ -231,6 +250,13 @@ Item {
       })
     }
     root.brickView = list
+    gameCanvas.requestPaint()
+  }
+
+  function startFromTitle() {
+    root.showTitle = false
+    root.newGame()
+    keyCatcher.forceActiveFocus()
   }
 
   function newGame() {
@@ -243,20 +269,22 @@ Item {
     root.lastMs = Date.now()
     root.syncFromGame()
     root.rebuildBricks()
+    gameCanvas.requestPaint()
     keyCatcher.forceActiveFocus()
   }
 
   function launchBall() {
-    if (!root.game || root.mode !== "ready") return
+    if (root.showTitle || !root.game || root.mode !== "ready") return
     if (Noid.launch(root.game)) {
       console.log("quattronoid: launch")
       root.lastMs = Date.now()
       root.syncFromGame()
+      gameCanvas.requestPaint()
     }
   }
 
   function pauseGame() {
-    if (!root.game || !Noid.pause(root.game)) return
+    if (root.showTitle || !root.game || !Noid.pause(root.game)) return
     root.paused = true
     root.keyLeft = false
     root.keyRight = false
@@ -272,8 +300,30 @@ Item {
     keyCatcher.forceActiveFocus()
   }
 
+  function attractTick() {
+    if (!root.opened || !root.showTitle || !root.attractGame) return
+    var now = Date.now()
+    var dt = (now - root.attractLastMs) / 1000
+    root.attractLastMs = now
+    if (!isFinite(dt) || dt < 0) dt = 0
+    if (dt > 0.05) dt = 0.05
+
+    if (root.attractGame.mode === "over") {
+      root.attractGame = Noid.newGame(42)
+    }
+    if (Noid.isHeld(root.attractGame)) {
+      Noid.launch(root.attractGame)
+    }
+    Noid.step(root.attractGame, dt, {
+      left: false,
+      right: false,
+      targetX: root.attractGame.ballX
+    })
+    gameCanvas.requestPaint()
+  }
+
   function tick() {
-    if (!root.game) return
+    if (!root.game || root.showTitle) return
     var now = Date.now()
     var dt = (now - root.lastMs) / 1000
     root.lastMs = now
@@ -290,6 +340,8 @@ Item {
 
     if (ev.brickHit || ev.roundCleared) {
       root.rebuildBricks()
+    } else {
+      gameCanvas.requestPaint()
     }
     if (ev.paddleHit) root.sfx("paddle")
     if (ev.brickHit) root.sfx("brick")
@@ -328,6 +380,29 @@ Item {
   function bestScore() {
     var top = root.highScores.length > 0 ? root.highScores[0].score : 0
     return Math.max(top, root.score)
+  }
+
+  function bestRound() {
+    var top = 1
+    for (var i = 0; i < root.highScores.length; i++) {
+      if (root.highScores[i].round > top) top = root.highScores[i].round
+    }
+    return Math.max(top, root.round)
+  }
+
+  function toggleSetting(key) {
+    if (key === "sfx") root.sfxEnabled = !root.sfxEnabled
+    else if (key === "music") {
+      root.musicEnabled = !root.musicEnabled
+      if (!root.musicEnabled) root.stopAudio()
+    } else if (key === "reduceEffects") {
+      root.reduceEffects = !root.reduceEffects
+      backdropCanvas.requestPaint()
+      gameCanvas.requestPaint()
+    }
+    root.settingsDirty = true
+    root.saveScores()
+    keyCatcher.forceActiveFocus()
   }
 
   // ------------------------------------------------------------------ audio
@@ -390,7 +465,7 @@ Item {
   }
 
   function sfx(name) {
-    if (!audioLoader.item) return
+    if (!root.sfxEnabled || !audioLoader.item) return
     var eff = audioLoader.item[name]
     if (eff && eff.status === SoundEffect.Ready) {
       eff.play()
@@ -421,7 +496,13 @@ Item {
   function loadSavedScores(raw) {
     if (raw && raw.length > 0) {
       try {
-        root.highScores = Noid.cleanScores(JSON.parse(raw))
+        var parsed = JSON.parse(raw)
+        root.highScores = Noid.cleanScores(parsed)
+        if (parsed && parsed.settings && typeof parsed.settings === "object") {
+          if (typeof parsed.settings.sfxEnabled === "boolean") root.sfxEnabled = parsed.settings.sfxEnabled
+          if (typeof parsed.settings.musicEnabled === "boolean") root.musicEnabled = parsed.settings.musicEnabled
+          if (typeof parsed.settings.reduceEffects === "boolean") root.reduceEffects = parsed.settings.reduceEffects
+        }
       } catch (e) {
         root.highScores = []
       }
@@ -429,6 +510,7 @@ Item {
       root.highScores = []
     }
     root.scoresLoaded = true
+    backdropCanvas.requestPaint()
   }
 
   function writeScores() {
@@ -436,6 +518,11 @@ Item {
     saveTimer.stop()
     var payload = JSON.stringify({
       version: 1,
+      settings: {
+        sfxEnabled: root.sfxEnabled,
+        musicEnabled: root.musicEnabled,
+        reduceEffects: root.reduceEffects
+      },
       scores: root.highScores
     }, null, 2) + "\n"
     scoresFile.setText(payload)
@@ -453,13 +540,25 @@ Item {
     onTriggered: root.writeScores()
   }
 
-  // ------------------------------------------------------------------- loop
+  // ------------------------------------------------------------------- loops
+  Timer {
+    id: attractLoop
+    objectName: "attractLoop"
+    interval: 16
+    repeat: true
+    running: root.opened && root.showTitle
+    onRunningChanged: {
+      if (running) root.attractLastMs = Date.now()
+    }
+    onTriggered: root.attractTick()
+  }
+
   Timer {
     id: loop
     objectName: "loop"
     interval: 16
     repeat: true
-    running: root.opened && !root.paused && (root.mode === "ready" || root.mode === "play")
+    running: root.opened && !root.showTitle && !root.paused && (root.mode === "ready" || root.mode === "play")
     onRunningChanged: {
       if (running) root.lastMs = Date.now()
     }
@@ -484,18 +583,27 @@ Item {
     root.keyLeft = false
     root.keyRight = false
     root.lastMs = Date.now()
+    root.attractLastMs = Date.now()
+    backdropCanvas.requestPaint()
+    gameCanvas.requestPaint()
+    titleLogoCanvas.requestPaint()
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
     focusRetryTimer.restart()
   }
 
   function close() {
     if (!root.opened) return
-    if (root.mode === "play" || (root.mode === "ready" && root.hasLaunched)) root.pauseGame()
+    if (!root.showTitle && (root.mode === "play" || (root.mode === "ready" && root.hasLaunched))) {
+      root.pauseGame()
+    }
     root.stopAudio()
     root.keyLeft = false
     root.keyRight = false
     root.opened = false
-    if (root.scoreSavedThisGame) root.writeScores()
+    if (root.scoreSavedThisGame || root.settingsDirty) {
+      root.writeScores()
+      root.settingsDirty = false
+    }
     if (root.shell && typeof root.shell.hide === "function")
       root.shell.hide(root.selfId)
   }
@@ -547,12 +655,12 @@ Item {
             if (event.isAutoRepeat) { event.accepted = true; return }
             if (root.enteringInitials) {
               root.cancelInitials()
+            } else if (root.showTitle || root.mode === "over") {
+              root.close()
             } else if (root.paused) {
               root.resumeGame()
-            } else if (root.mode === "play" || (root.mode === "ready" && root.hasLaunched)) {
-              root.pauseGame()
             } else {
-              root.close()
+              root.pauseGame()
             }
             event.accepted = true
             return
@@ -567,17 +675,20 @@ Item {
             event.accepted = true
           } else if (event.key === Qt.Key_Space) {
             if (event.isAutoRepeat) { event.accepted = true; return }
-            if (root.paused) root.resumeGame()
+            if (root.showTitle) root.startFromTitle()
+            else if (root.paused) root.resumeGame()
             else if (root.mode === "ready") root.launchBall()
             event.accepted = true
           } else if (event.key === Qt.Key_P) {
             if (event.isAutoRepeat) { event.accepted = true; return }
+            if (root.showTitle) return
             if (root.paused) root.resumeGame()
             else if (root.mode === "play" || (root.mode === "ready" && root.hasLaunched)) root.pauseGame()
             event.accepted = true
           } else if (event.key === Qt.Key_F2) {
             if (event.isAutoRepeat) { event.accepted = true; return }
-            root.newGame()
+            if (root.showTitle) root.startFromTitle()
+            else root.newGame()
             event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             if (event.isAutoRepeat) { event.accepted = true; return }
@@ -661,7 +772,7 @@ Item {
               Rectangle {
                 id: pauseButton
                 objectName: "pauseButton"
-                readonly property bool canToggle: root.paused || root.mode === "play" || (root.mode === "ready" && root.hasLaunched)
+                readonly property bool canToggle: !root.showTitle && (root.paused || root.mode === "play" || (root.mode === "ready" && root.hasLaunched))
                 width: pauseBtnRow.implicitWidth + Style.spacing.sm * 2
                 height: Math.max(Style.font.body + 8, 22)
                 radius: Math.max(4, root.cornerRadius * 0.4)
@@ -749,6 +860,209 @@ Item {
               readonly property real ox: (width - Noid.FIELD_W * k) / 2
               readonly property real oy: (height - Noid.FIELD_H * k) / 2
 
+              // Static holographic backdrop Canvas (repainted ONLY on resize/theme/reduceEffects)
+              Canvas {
+                id: backdropCanvas
+                objectName: "backdropCanvas"
+                anchors.fill: parent
+                z: 1
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                  var ctx = getContext("2d")
+                  var w = width
+                  var h = height
+                  if (w <= 0 || h <= 0) return
+                  ctx.clearRect(0, 0, w, h)
+
+                  // Deep obsidian/space background
+                  ctx.fillStyle = "#07080d"
+                  ctx.fillRect(0, 0, w, h)
+
+                  var k = fieldItem.k
+                  var ox = fieldItem.ox
+                  var oy = fieldItem.oy
+                  var fw = Noid.FIELD_W * k
+                  var fh = Noid.FIELD_H * k
+
+                  // Subtle holographic perspective grid
+                  ctx.strokeStyle = root.rgbaStr(root.accent, root.reduceEffects ? 0.07 : 0.12)
+                  ctx.lineWidth = 1
+                  ctx.beginPath()
+                  var cols = 12
+                  for (var c = 0; c <= cols; c++) {
+                    var gxTop = ox + (c / cols) * fw
+                    var gxBot = ox + ((c / cols - 0.5) * 1.18 + 0.5) * fw
+                    ctx.moveTo(gxTop, oy)
+                    ctx.lineTo(gxBot, oy + fh)
+                  }
+                  var rows = 15
+                  for (var r = 0; r <= rows; r++) {
+                    var gy = oy + Math.pow(r / rows, 1.12) * fh
+                    ctx.moveTo(ox, gy)
+                    ctx.lineTo(ox + fw, gy)
+                  }
+                  ctx.stroke()
+
+                  // Subtle scanline sheen (skipped when reduceEffects is enabled)
+                  if (!root.reduceEffects) {
+                    ctx.fillStyle = root.rgbaStr(root.foreground, 0.025)
+                    for (var sy = 0; sy < h; sy += 4) {
+                      ctx.fillRect(0, sy, w, 1)
+                    }
+                  }
+
+                  // Framed inner neon border (2-layer alpha stroke)
+                  ctx.strokeStyle = root.rgbaStr(root.accent, 0.22)
+                  ctx.lineWidth = 3
+                  ctx.strokeRect(ox + 1.5, oy + 1.5, fw - 3, fh - 3)
+                  ctx.strokeStyle = root.rgbaStr(root.accent, 0.55)
+                  ctx.lineWidth = 1
+                  ctx.strokeRect(ox + 1.5, oy + 1.5, fw - 3, fh - 3)
+                }
+              }
+
+              // Dynamic gameplay Canvas (no blur, no per-frame CanvasGradient)
+              Canvas {
+                id: gameCanvas
+                objectName: "gameCanvas"
+                anchors.fill: parent
+                z: 5
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                  var ctx = getContext("2d")
+                  var w = width
+                  var h = height
+                  if (w <= 0 || h <= 0) return
+                  ctx.clearRect(0, 0, w, h)
+
+                  var k = fieldItem.k
+                  var ox = fieldItem.ox
+                  var oy = fieldItem.oy
+                  if (k <= 0) return
+
+                  var bricks = root.showTitle
+                    ? (root.attractGame ? root.attractGame.bricks : [])
+                    : root.brickView
+
+                  var cNormal = root.rgbaStr(root.accent, 1.0)
+                  var cTough = root.rgbaStr(root.mix(root.accent, root.urgent, 0.5), 1.0)
+                  var cArmored = root.rgbaStr(root.urgent, 1.0)
+                  var cSteel = root.rgbaStr(root.mix(root.foreground, root.background, 0.55), 1.0)
+                  var cEdge = root.rgbaStr(root.foreground, 0.65)
+                  var cGlint = "rgba(255,255,255,0.28)"
+                  var cCrack = "rgba(255,255,255,0.72)"
+
+                  for (var i = 0; i < bricks.length; i++) {
+                    var b = bricks[i]
+                    if (!b || !b.alive) continue
+                    var bx = ox + b.x * k
+                    var by = oy + b.y * k
+                    var bw = b.w * k
+                    var bh = b.h * k
+                    var lost = b.type === 9 ? 0 : Math.max(0, b.maxHp - b.hp)
+                    var alpha = b.type === 9 ? 1.0 : (lost === 0 ? 1.0 : (lost === 1 ? 0.78 : 0.6))
+
+                    ctx.save()
+                    ctx.globalAlpha = alpha
+                    ctx.fillStyle = b.type === 9 ? cSteel : (b.type === 3 ? cArmored : (b.type === 2 ? cTough : cNormal))
+                    ctx.fillRect(bx, by, bw, bh)
+
+                    // Beveled specular top-edge glint
+                    ctx.fillStyle = cGlint
+                    ctx.fillRect(bx + 1, by + 1, Math.max(1, bw - 2), Math.max(1.5, 2 * k))
+
+                    if (b.type === 2) {
+                      ctx.strokeStyle = cEdge
+                      ctx.lineWidth = 1
+                      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1)
+                      ctx.strokeRect(bx + 3 * k, by + 3 * k, Math.max(1, bw - 6 * k), Math.max(1, bh - 6 * k))
+                    } else if (b.type === 3) {
+                      var dot = Math.max(2, 2.5 * k)
+                      ctx.fillStyle = cEdge
+                      ctx.fillRect(bx + 2 * k, by + 2 * k, dot, dot)
+                      ctx.fillRect(bx + bw - 2 * k - dot, by + 2 * k, dot, dot)
+                      ctx.fillRect(bx + 2 * k, by + bh - 2 * k - dot, dot, dot)
+                      ctx.fillRect(bx + bw - 2 * k - dot, by + bh - 2 * k - dot, dot, dot)
+                      ctx.strokeStyle = cEdge
+                      ctx.lineWidth = Math.max(1, 1.5 * k)
+                      ctx.beginPath()
+                      ctx.moveTo(bx + bw * 0.30, by + bh * 0.8)
+                      ctx.lineTo(bx + bw * 0.42, by + bh * 0.2)
+                      ctx.moveTo(bx + bw * 0.58, by + bh * 0.8)
+                      ctx.lineTo(bx + bw * 0.70, by + bh * 0.2)
+                      ctx.stroke()
+                    } else if (b.type === 9) {
+                      ctx.strokeStyle = cEdge
+                      ctx.lineWidth = Math.max(1, 1.5 * k)
+                      ctx.beginPath()
+                      ctx.moveTo(bx + 4 * k, by + 3 * k)
+                      ctx.lineTo(bx + bw - 4 * k, by + bh - 3 * k)
+                      ctx.moveTo(bx + bw - 4 * k, by + 3 * k)
+                      ctx.lineTo(bx + 4 * k, by + bh - 3 * k)
+                      ctx.stroke()
+                    }
+
+                    if (lost > 0) {
+                      ctx.strokeStyle = cCrack
+                      ctx.lineWidth = Math.max(1, 1.6 * k)
+                      ctx.beginPath()
+                      for (var cr = 0; cr < lost; cr++) {
+                        var cx0 = bx + bw * (0.35 + cr * 0.28)
+                        ctx.moveTo(cx0 - 3 * k, by + 2 * k)
+                        ctx.lineTo(cx0 + 3 * k, by + bh - 2 * k)
+                      }
+                      ctx.stroke()
+                    }
+                    ctx.restore()
+                  }
+
+                  // Dotted holographic launch aim line in ready mode
+                  if (!root.showTitle && root.mode === "ready") {
+                    var ax = ox + root.paddleX * k
+                    var ay = oy + Noid.BALL_HELD_Y * k
+                    var dx = Math.sin(root.aimAngle)
+                    var dy = -Math.cos(root.aimAngle)
+                    ctx.fillStyle = root.rgbaStr(root.accent, 0.75)
+                    for (var d = 1; d <= 9; d++) {
+                      var dist = d * 10 * k
+                      var px = ax + dx * dist
+                      var py = ay + dy * dist
+                      var rad = Math.max(1.5, (3.2 - d * 0.2) * k)
+                      ctx.beginPath()
+                      ctx.arc(px, py, rad, 0, Math.PI * 2)
+                      ctx.fill()
+                    }
+                  }
+
+                  // Attract-mode demo paddle & ball when title screen is active
+                  if (root.showTitle && root.attractGame) {
+                    var ag = root.attractGame
+                    var apw = Noid.PADDLE_W * k
+                    var aph = Noid.PADDLE_H * k
+                    var apx = ox + ag.paddleX * k - apw / 2
+                    var apy = oy + Noid.PADDLE_Y * k
+                    ctx.fillStyle = root.rgbaStr(root.accent, 0.22)
+                    ctx.fillRect(apx - 4 * k, apy - 3 * k, apw + 8 * k, aph + 6 * k)
+                    ctx.fillStyle = root.rgbaStr(root.accent, 0.85)
+                    ctx.fillRect(apx, apy, apw, aph)
+
+                    var abx = ox + ag.ballX * k
+                    var aby = oy + ag.ballY * k
+                    var abr = Math.max(5, Noid.BALL_R * k)
+                    ctx.fillStyle = root.rgbaStr(root.accent, 0.3)
+                    ctx.beginPath()
+                    ctx.arc(abx, aby, abr * 1.6, 0, Math.PI * 2)
+                    ctx.fill()
+                    ctx.fillStyle = "#ffffff"
+                    ctx.beginPath()
+                    ctx.arc(abx, aby, abr, 0, Math.PI * 2)
+                    ctx.fill()
+                  }
+                }
+              }
+
               // Play-field MouseArea sits under overlays
               MouseArea {
                 id: playMouse
@@ -758,7 +1072,7 @@ Item {
                 acceptedButtons: Qt.LeftButton
                 onPositionChanged: function(mouse) {
                   root.logMouseOnce()
-                  if (root.paused || root.mode === "over") return
+                  if (root.showTitle || root.paused || root.mode === "over") return
                   if (!root.game || fieldItem.k <= 0) return
                   var gx = (mouse.x - fieldItem.ox) / fieldItem.k
                   Noid.setPaddleTarget(root.game, gx)
@@ -771,6 +1085,7 @@ Item {
                 }
                 onPressed: function(mouse) {
                   root.logMouseOnce()
+                  if (root.showTitle) return
                   if (root.paused) root.resumeGame()
                   else if (root.mode === "ready") root.launchBall()
                   else if (root.mode === "play") root.pauseGame()
@@ -778,36 +1093,19 @@ Item {
                 }
               }
 
-              // Bricks
-              Repeater {
-                model: root.brickView.length
-                delegate: BrickFace {
-                  objectName: "brick"
-                  property var b: (index >= 0 && index < root.brickView.length) ? root.brickView[index] : null
-                  visible: b !== null && b.alive
-                  x: b ? fieldItem.ox + b.x * fieldItem.k : 0
-                  y: b ? fieldItem.oy + b.y * fieldItem.k : 0
-                  width: b ? b.w * fieldItem.k : 0
-                  height: b ? b.h * fieldItem.k : 0
-                  unitScale: fieldItem.k
-                  brickType: b ? b.type : 1
-                  brickHp: b ? b.hp : 1
-                  brickMaxHp: b ? b.maxHp : 1
-                  brickIndex: index
-                }
-              }
-
-              // Paddle + glow
+              // Paddle + glow + sweet-spot markers
               Item {
                 id: paddleItem
                 objectName: "paddle"
-                visible: root.mode !== "over"
+                z: 20
+                visible: !root.showTitle && root.mode !== "over"
                 width: Noid.PADDLE_W * fieldItem.k
                 height: Noid.PADDLE_H * fieldItem.k
                 x: fieldItem.ox + root.paddleX * fieldItem.k - width / 2
                 y: fieldItem.oy + Noid.PADDLE_Y * fieldItem.k
 
                 Rectangle {
+                  visible: !root.reduceEffects
                   anchors.centerIn: parent
                   width: parent.width + 12 * fieldItem.k
                   height: parent.height + 10 * fieldItem.k
@@ -831,6 +1129,27 @@ Item {
                   antialiasing: true
                   color: root.accent
                 }
+                // Sweet-spot tick markers (±35%..±55% from center)
+                Rectangle {
+                  width: parent.width * 0.10
+                  height: Math.max(2, parent.height * 0.45)
+                  radius: 1
+                  antialiasing: true
+                  color: root.foreground
+                  opacity: 0.75
+                  anchors.verticalCenter: parent.verticalCenter
+                  x: parent.width * 0.225
+                }
+                Rectangle {
+                  width: parent.width * 0.10
+                  height: Math.max(2, parent.height * 0.45)
+                  radius: 1
+                  antialiasing: true
+                  color: root.foreground
+                  opacity: 0.75
+                  anchors.verticalCenter: parent.verticalCenter
+                  x: parent.width * 0.675
+                }
               }
 
               // Ball (z: 100, held binding directly on paddleItem)
@@ -838,7 +1157,7 @@ Item {
                 id: ballItem
                 objectName: "ball"
                 z: 100
-                visible: root.mode === "ready" || root.mode === "play"
+                visible: !root.showTitle && (root.mode === "ready" || root.mode === "play")
                 width: Math.max(10, 12 * fieldItem.k)
                 height: width
                 x: root.mode === "ready"
@@ -849,6 +1168,7 @@ Item {
                    : fieldItem.oy + root.ballY * fieldItem.k - height / 2
 
                 Rectangle {
+                  visible: !root.reduceEffects
                   anchors.centerIn: parent
                   width: parent.width * 1.9
                   height: width
@@ -875,76 +1195,233 @@ Item {
               }
             }
 
-            // READY prompt between lives/rounds
-            Text {
+            // Round Intro banner + launch prompt (mode === "ready" && !paused && !showTitle)
+            Column {
               z: 200
-              visible: root.mode === "ready" && root.hasLaunched && !root.paused
+              visible: !root.showTitle && root.mode === "ready" && !root.paused
               anchors.horizontalCenter: parent.horizontalCenter
-              y: paddleItem.y - Style.space(42)
-              text: "click or Space to launch"
-              color: root.foreground
-              opacity: 0.85
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.body
+              y: paddleItem.y - Style.space(64)
+              spacing: 4
+
+              Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "ROUND " + root.round + " — " + root.roundName.toUpperCase()
+                color: root.accent
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body + 2
+                font.bold: true
+              }
+              Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "click or Space to launch"
+                color: root.foreground
+                opacity: 0.85
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+              }
             }
 
-            // START overlay
+            // TITLE / OPENING overlay
             Rectangle {
+              id: titleOverlay
+              objectName: "titleOverlay"
               z: 200
-              visible: root.mode === "ready" && !root.hasLaunched
+              visible: root.showTitle
               anchors.centerIn: parent
-              width: Math.min(parent.width - Style.space(32), Style.space(340))
-              height: startCol.implicitHeight + Style.space(32)
+              width: Math.min(parent.width - Style.space(28), Style.space(420))
+              height: titleCol.implicitHeight + Style.space(32)
               radius: root.cornerRadius
               antialiasing: true
-              color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.92)
+              color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.88)
               border.width: 1
               border.color: root.accent
 
               MouseArea {
                 anchors.fill: parent
-                onClicked: {
-                  root.logMouseOnce()
-                  root.launchBall()
-                  keyCatcher.forceActiveFocus()
-                }
+                onClicked: keyCatcher.forceActiveFocus()
               }
 
               Column {
-                id: startCol
+                id: titleCol
                 anchors.centerIn: parent
-                width: parent.width - Style.space(32)
+                width: parent.width - Style.space(28)
                 spacing: Style.spacing.sm
 
-                Text {
-                  anchors.horizontalCenter: parent.horizontalCenter
-                  text: "QuattroNoid"
-                  color: root.accent
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.body + 8
-                  font.bold: true
+                // Custom Canvas holographic QUATTRONOID title banner
+                Canvas {
+                  id: titleLogoCanvas
+                  width: parent.width
+                  height: 46
+                  onWidthChanged: requestPaint()
+                  onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.textAlign = "center"
+                    ctx.textBaseline = "middle"
+                    ctx.font = "bold 28px " + (root.fontFamily || "sans-serif")
+                    var cx = width / 2
+                    var cy = height / 2
+
+                    // Layered cyan / magenta / accent neon stroke glow
+                    ctx.lineWidth = 5
+                    ctx.strokeStyle = root.rgbaStr(root.accent, 0.25)
+                    ctx.strokeText("QUATTRONOID", cx - 1.5, cy)
+                    ctx.strokeStyle = root.rgbaStr(root.urgent, 0.28)
+                    ctx.strokeText("QUATTRONOID", cx + 1.5, cy)
+                    ctx.lineWidth = 1.5
+                    ctx.strokeStyle = root.rgbaStr(root.accent, 0.9)
+                    ctx.strokeText("QUATTRONOID", cx, cy)
+                    ctx.fillStyle = root.rgbaStr(root.foreground, 0.98)
+                    ctx.fillText("QUATTRONOID", cx, cy)
+                  }
                 }
-                Text {
+
+                // High Score & Best Round badge
+                Rectangle {
                   anchors.horizontalCenter: parent.horizontalCenter
-                  text: "click or Space to launch"
-                  color: root.foreground
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.body
+                  width: badgeRow.implicitWidth + Style.spacing.md * 2
+                  height: badgeRow.implicitHeight + 8
+                  radius: Math.max(4, root.cornerRadius * 0.4)
+                  antialiasing: true
+                  color: root.mix(root.background, root.accent, 0.12)
+                  border.width: 1
+                  border.color: root.border
+
+                  Row {
+                    id: badgeRow
+                    anchors.centerIn: parent
+                    spacing: Style.spacing.md
+                    Text {
+                      text: "HIGH SCORE " + root.bestScore()
+                      color: root.accent
+                      font.family: root.fontFamily
+                      font.pixelSize: Math.max(10, Style.font.body - 2)
+                      font.bold: true
+                    }
+                    Text {
+                      text: "BEST ROUND " + root.bestRound()
+                      color: root.foreground
+                      font.family: root.fontFamily
+                      font.pixelSize: Math.max(10, Style.font.body - 2)
+                      font.bold: true
+                    }
+                  }
                 }
+
+                // Primary PLAY CTA
+                Button {
+                  id: playButton
+                  objectName: "playButton"
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  text: "PLAY (Space)"
+                  bordered: true
+                  fontFamily: root.fontFamily
+                  onClicked: {
+                    root.logMouseOnce()
+                    root.startFromTitle()
+                  }
+                }
+
+                // Settings toggle pills: SFX / Music / Reduce Effects
+                Row {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  spacing: Style.spacing.sm
+
+                  Rectangle {
+                    objectName: "sfxToggle"
+                    width: sfxLabel.implicitWidth + 16
+                    height: 24
+                    radius: 12
+                    antialiasing: true
+                    color: root.mix(root.background, root.accent, root.sfxEnabled ? 0.25 : 0.05)
+                    border.width: 1
+                    border.color: root.sfxEnabled ? root.accent : root.border
+                    Text {
+                      id: sfxLabel
+                      anchors.centerIn: parent
+                      text: "SFX: " + (root.sfxEnabled ? "ON" : "OFF")
+                      color: root.foreground
+                      font.family: root.fontFamily
+                      font.pixelSize: 11
+                    }
+                    MouseArea {
+                      anchors.fill: parent
+                      onClicked: {
+                        root.logMouseOnce()
+                        root.toggleSetting("sfx")
+                      }
+                    }
+                  }
+
+                  Rectangle {
+                    objectName: "musicToggle"
+                    width: musicLabel.implicitWidth + 16
+                    height: 24
+                    radius: 12
+                    antialiasing: true
+                    color: root.mix(root.background, root.accent, root.musicEnabled ? 0.25 : 0.05)
+                    border.width: 1
+                    border.color: root.musicEnabled ? root.accent : root.border
+                    Text {
+                      id: musicLabel
+                      anchors.centerIn: parent
+                      text: "Music: " + (root.musicEnabled ? "ON" : "OFF")
+                      color: root.foreground
+                      font.family: root.fontFamily
+                      font.pixelSize: 11
+                    }
+                    MouseArea {
+                      anchors.fill: parent
+                      onClicked: {
+                        root.logMouseOnce()
+                        root.toggleSetting("music")
+                      }
+                    }
+                  }
+
+                  Rectangle {
+                    objectName: "reduceEffectsToggle"
+                    width: fxLabel.implicitWidth + 16
+                    height: 24
+                    radius: 12
+                    antialiasing: true
+                    color: root.mix(root.background, root.accent, root.reduceEffects ? 0.25 : 0.05)
+                    border.width: 1
+                    border.color: root.reduceEffects ? root.accent : root.border
+                    Text {
+                      id: fxLabel
+                      anchors.centerIn: parent
+                      text: "Reduce FX: " + (root.reduceEffects ? "ON" : "OFF")
+                      color: root.foreground
+                      font.family: root.fontFamily
+                      font.pixelSize: 11
+                    }
+                    MouseArea {
+                      anchors.fill: parent
+                      onClicked: {
+                        root.logMouseOnce()
+                        root.toggleSetting("reduceEffects")
+                      }
+                    }
+                  }
+                }
+
+                // Controls strip
                 Text {
                   anchors.horizontalCenter: parent.horizontalCenter
                   width: parent.width
                   horizontalAlignment: Text.AlignHCenter
                   wrapMode: Text.WordWrap
-                  text: "Mouse or Left/Right/A/D to move · P pause · F2 new · Esc close"
+                  text: "Mouse or Left/Right/A/D move · Space launch · P/Esc pause · F2 new"
                   color: root.foreground
-                  opacity: 0.75
+                  opacity: 0.78
                   font.family: root.fontFamily
-                  font.pixelSize: Math.max(10, Style.font.body - 2)
+                  font.pixelSize: Math.max(10, Style.font.body - 3)
                 }
 
+                // Brick Legend (4 BrickFace entries)
                 Row {
-                  id: startLegend
+                  id: titleLegend
                   objectName: "legend"
                   anchors.horizontalCenter: parent.horizontalCenter
                   spacing: Style.spacing.sm
@@ -985,7 +1462,7 @@ Item {
             // PAUSED overlay
             Rectangle {
               z: 200
-              visible: root.paused
+              visible: !root.showTitle && root.paused
               anchors.centerIn: parent
               width: Math.min(parent.width - Style.space(32), Style.space(340))
               height: pauseCol.implicitHeight + Style.space(28)
@@ -1061,7 +1538,7 @@ Item {
             // GAME OVER overlay
             Rectangle {
               z: 200
-              visible: root.mode === "over"
+              visible: !root.showTitle && root.mode === "over"
               anchors.centerIn: parent
               width: Math.min(parent.width - Style.space(24), Style.space(360))
               height: overCol.implicitHeight + Style.space(28)
