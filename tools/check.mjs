@@ -108,11 +108,17 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   assert(!panel.includes("shadow" + "Blur"), "Panel.qml must not use shadowBlur");
   assert(panel.includes("backdropCanvas") && panel.includes("gameCanvas"), "Panel.qml missing two-layer Canvas");
   assert(/running:\s*root\.opened\s*&&\s*root\.showTitle/.test(panel), "attractLoop must be gated on root.opened && root.showTitle");
-  for (const objName of ["sfxToggle", "musicToggle", "reduceEffectsToggle", "titleOverlay", "playButton"]) {
+  for (const objName of ["sfxToggle", "musicToggle", "reduceEffectsToggle", "titleOverlay", "playButton", "resumeButton"]) {
     assert(panel.includes(`"${objName}"`), `Panel.qml missing ${objName}`);
   }
+  assert(panel.includes("RESUME"), "Panel.qml missing RESUME");
+  assert(fs.existsSync(path.join(rootDir, "preview.png")), "missing root preview.png");
+  const readme = readText("README.md");
+  assert(readme.includes("omarchy plugin add ht" + "tps://github.com/advocu/omarchy-quattronoid --enable"), "README missing install cmd");
+  assert(readme.includes("omarchy plugin remove io.github.advocu.quattronoid"), "README missing remove cmd");
+  assert(readme.toLowerCase().includes("leaves"), "README must note remove leaves scores.json behind");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c7",
+    "quattronoid: build 0.2.0-c8",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
@@ -807,6 +813,38 @@ check("sim (n) Fuse, Slider, Loop 2+, 7 power-ups & combo", () => {
     assert(stepVal >= 1 && stepVal <= 8, "comboStep out of 1..8");
   }
   assert(gp.comboMult === 4, "comboMult should reach x4 at 10 hits");
+});
+
+// 4o. serializeState / deserializeState round-trip & corrupt input guard
+check("sim (o) serializeState/deserializeState round-trip", () => {
+  const g = Noid.newGame(99);
+  Noid.launch(g);
+  Noid.applyPowerup(g, "W");
+  Noid.applyPowerup(g, "M");
+  Noid.applyPowerup(g, "L");
+  Noid.bumpCombo(g);
+  Noid.bumpCombo(g);
+  Noid.bumpCombo(g);
+  g.bricks[0].hp = Math.max(0, g.bricks[0].hp - 1);
+  if (g.bricks[0].hp === 0) g.bricks[0].alive = false;
+  Noid.step(g, 1 / 60, { left: false, right: false, targetX: 250 });
+
+  const snap = Noid.serializeState(g);
+  const raw = JSON.stringify(snap);
+  const g2 = Noid.deserializeState(JSON.parse(raw));
+  assert(g2 !== null, "deserializeState returned null on valid snapshot");
+
+  for (let i = 0; i < 60; i++) {
+    Noid.step(g, 1 / 60, { left: false, right: false, targetX: g.balls[0].x });
+    Noid.step(g2, 1 / 60, { left: false, right: false, targetX: g2.balls[0].x });
+  }
+  assert(g.score === g2.score && g.round === g2.round && g.lives === g2.lives, "deserialized score/round/lives diverged");
+  assert(Math.abs(g.ballX - g2.ballX) < 1e-6 && Math.abs(g.ballY - g2.ballY) < 1e-6, "deserialized ball position diverged");
+  assert(g.rngState === g2.rngState && g.combo === g2.combo, "deserialized RNG/combo diverged");
+
+  assert(Noid.deserializeState(null) === null, "null should return null");
+  assert(Noid.deserializeState({ version: 99 }) === null, "bad version should return null");
+  assert(Noid.deserializeState({ version: 1, mode: "play", balls: "bad" }) === null, "corrupt state should return null");
 });
 
 console.log(`${passed}/${total} checks passed`);

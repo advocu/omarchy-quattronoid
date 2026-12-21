@@ -1220,3 +1220,196 @@ function cleanScores(raw) {
   });
   return out.slice(0, 10);
 }
+
+function serializeState(g) {
+  if (!g || typeof g !== "object") return null;
+  var ballsOut = [];
+  if (Array.isArray(g.balls)) {
+    for (var i = 0; i < g.balls.length; i++) {
+      var b = g.balls[i];
+      ballsOut.push({
+        x: b.x, y: b.y, vx: b.vx, vy: b.vy,
+        paddleCooldown: b.paddleCooldown || 0,
+        caught: !!b.caught,
+        catchOffset: b.catchOffset || 0,
+        catchTimer: b.catchTimer || 0
+      });
+    }
+  }
+  var bricksOut = [];
+  if (Array.isArray(g.bricks)) {
+    for (var j = 0; j < g.bricks.length; j++) {
+      var br = g.bricks[j];
+      bricksOut.push({
+        x: br.x, y: br.y, w: br.w, h: br.h,
+        row: br.row, col: br.col, type: br.type,
+        hp: br.hp, maxHp: br.maxHp, points: br.points,
+        minX: br.minX, maxX: br.maxX, vx: br.vx, alive: !!br.alive
+      });
+    }
+  }
+  var capsOut = [];
+  if (Array.isArray(g.capsules)) {
+    for (var k = 0; k < g.capsules.length; k++) {
+      var c = g.capsules[k];
+      capsOut.push({ x: c.x, y: c.y, vy: c.vy, kind: c.kind });
+    }
+  }
+  var boltsOut = [];
+  if (Array.isArray(g.bolts)) {
+    for (var l = 0; l < g.bolts.length; l++) {
+      var bo = g.bolts[l];
+      boltsOut.push({ x: bo.x, y: bo.y, vy: bo.vy });
+    }
+  }
+  var t = g.timers || emptyTimers();
+  return {
+    version: 1,
+    seed: g.seed,
+    round: g.round,
+    roundName: g.roundName,
+    mode: g.mode,
+    hasLaunched: !!g.hasLaunched,
+    score: g.score,
+    lives: g.lives,
+    nextExtraLifeScore: g.nextExtraLifeScore,
+    paddleX: g.paddleX,
+    paddleW: g.paddleW || PADDLE_W,
+    paddleVx: g.paddleVx || 0,
+    aimAngle: g.aimAngle || 0.25,
+    aimDir: g.aimDir || 1,
+    stallTime: g.stallTime || 0,
+    combo: g.combo || 0,
+    comboMult: g.comboMult || 1,
+    comboTimer: g.comboTimer || 0,
+    pityCount: g.pityCount || 0,
+    rngState: g.rngState | 0,
+    timers: {
+      wide: t.wide || 0,
+      laser: t.laser || 0,
+      catch: t.catch || 0,
+      slow: t.slow || 0,
+      shield: t.shield || 0
+    },
+    shieldActive: !!g.shieldActive,
+    laserCooldown: g.laserCooldown || 0,
+    balls: ballsOut,
+    bricks: bricksOut,
+    capsules: capsOut,
+    bolts: boltsOut
+  };
+}
+
+function deserializeState(data) {
+  try {
+    if (!data || typeof data !== "object" || data.version !== 1) return null;
+    if (data.mode !== "ready" && data.mode !== "play") return null;
+    if (!isFinite(data.score) || data.score < 0) return null;
+    if (!isFinite(data.lives) || data.lives < 1 || data.lives > MAX_LIVES) return null;
+    if (!isFinite(data.round) || data.round < 1) return null;
+    if (!isFinite(data.paddleX) || !isFinite(data.paddleW) || data.paddleW <= 0) return null;
+    if (!Array.isArray(data.balls) || data.balls.length === 0 || data.balls.length > 3) return null;
+    if (!Array.isArray(data.bricks) || data.bricks.length === 0) return null;
+
+    var ballsIn = [];
+    for (var i = 0; i < data.balls.length; i++) {
+      var b = data.balls[i];
+      if (!b || !isFinite(b.x) || !isFinite(b.y) || !isFinite(b.vx) || !isFinite(b.vy)) return null;
+      ballsIn.push({
+        x: clamp(Number(b.x), BALL_R, FIELD_W - BALL_R),
+        y: clamp(Number(b.y), BALL_R, FIELD_H),
+        vx: Number(b.vx),
+        vy: Number(b.vy),
+        paddleCooldown: isFinite(b.paddleCooldown) ? Math.max(0, Number(b.paddleCooldown)) : 0,
+        caught: !!b.caught,
+        catchOffset: isFinite(b.catchOffset) ? Number(b.catchOffset) : 0,
+        catchTimer: isFinite(b.catchTimer) ? Math.max(0, Number(b.catchTimer)) : 0
+      });
+    }
+
+    var bricksIn = [];
+    for (var j = 0; j < data.bricks.length; j++) {
+      var br = data.bricks[j];
+      if (!br || !isFinite(br.x) || !isFinite(br.y) || !isFinite(br.w) || !isFinite(br.h) || !isFinite(br.type) || !isFinite(br.hp)) return null;
+      bricksIn.push({
+        x: Number(br.x), y: Number(br.y), w: Number(br.w), h: Number(br.h),
+        row: Number(br.row || 0), col: Number(br.col || 0), type: Number(br.type),
+        hp: Number(br.hp), maxHp: Number(br.maxHp || br.hp), points: Number(br.points || 0),
+        minX: isFinite(br.minX) ? Number(br.minX) : Number(br.x),
+        maxX: isFinite(br.maxX) ? Number(br.maxX) : Number(br.x),
+        vx: isFinite(br.vx) ? Number(br.vx) : 0,
+        alive: !!br.alive
+      });
+    }
+
+    var capsIn = [];
+    if (Array.isArray(data.capsules)) {
+      for (var k = 0; k < data.capsules.length; k++) {
+        var c = data.capsules[k];
+        if (!c || !isFinite(c.x) || !isFinite(c.y) || !isFinite(c.vy) || typeof c.kind !== "string") return null;
+        capsIn.push({ x: Number(c.x), y: Number(c.y), vy: Number(c.vy), kind: c.kind });
+      }
+    }
+
+    var boltsIn = [];
+    if (Array.isArray(data.bolts)) {
+      for (var l = 0; l < data.bolts.length; l++) {
+        var bo = data.bolts[l];
+        if (!bo || !isFinite(bo.x) || !isFinite(bo.y) || !isFinite(bo.vy)) return null;
+        boltsIn.push({ x: Number(bo.x), y: Number(bo.y), vy: Number(bo.vy) });
+      }
+    }
+
+    var dt = data.timers && typeof data.timers === "object" ? data.timers : {};
+    var pw = clamp(Number(data.paddleW), PADDLE_W, PADDLE_W * 1.45);
+    var g = {
+      seed: isFinite(data.seed) ? Number(data.seed) : 1,
+      rngState: isFinite(data.rngState) ? (Number(data.rngState) | 0) : 1,
+      pityCount: isFinite(data.pityCount) ? Math.max(0, Math.floor(Number(data.pityCount))) : 0,
+      mode: data.mode,
+      paused: false,
+      hasLaunched: !!data.hasLaunched,
+      score: Math.floor(Number(data.score)),
+      lives: Math.floor(Number(data.lives)),
+      nextExtraLifeScore: isFinite(data.nextExtraLifeScore) ? Number(data.nextExtraLifeScore) : EXTRA_LIFE_STEP,
+      round: Math.floor(Number(data.round)),
+      roundName: typeof data.roundName === "string" ? data.roundName : Rounds.getRound(Math.floor(Number(data.round)) - 1).name,
+      bricks: bricksIn,
+      paddleX: clamp(Number(data.paddleX), pw / 2, FIELD_W - pw / 2),
+      paddleW: pw,
+      paddleVx: isFinite(data.paddleVx) ? Number(data.paddleVx) : 0,
+      keyHoldTime: 0,
+      targetX: null,
+      paddleCooldown: ballsIn[0].paddleCooldown,
+      paddleHits: 0,
+      aimAngle: isFinite(data.aimAngle) ? clamp(Number(data.aimAngle), -0.7, 0.7) : 0.25,
+      aimDir: data.aimDir === -1 ? -1 : 1,
+      stallTime: isFinite(data.stallTime) ? Math.max(0, Number(data.stallTime)) : 0,
+      combo: isFinite(data.combo) ? Math.max(0, Math.floor(Number(data.combo))) : 0,
+      comboMult: isFinite(data.comboMult) ? clamp(Math.floor(Number(data.comboMult)), 1, 4) : 1,
+      comboTimer: isFinite(data.comboTimer) ? Math.max(0, Number(data.comboTimer)) : 0,
+      timers: {
+        wide: isFinite(dt.wide) ? Math.max(0, Number(dt.wide)) : 0,
+        laser: isFinite(dt.laser) ? Math.max(0, Number(dt.laser)) : 0,
+        catch: isFinite(dt.catch) ? Math.max(0, Number(dt.catch)) : 0,
+        slow: isFinite(dt.slow) ? Math.max(0, Number(dt.slow)) : 0,
+        shield: isFinite(dt.shield) ? Math.max(0, Number(dt.shield)) : 0
+      },
+      shieldActive: !!data.shieldActive,
+      laserCooldown: isFinite(data.laserCooldown) ? Math.max(0, Number(data.laserCooldown)) : 0,
+      capsules: capsIn,
+      bolts: boltsIn,
+      balls: ballsIn,
+      events: [],
+      ballX: ballsIn[0].x,
+      ballY: ballsIn[0].y,
+      vx: ballsIn[0].vx,
+      vy: ballsIn[0].vy,
+      speed: BASE_SPEED
+    };
+    g.speed = effectiveSpeed(g);
+    return g;
+  } catch (e) {
+    return null;
+  }
+}

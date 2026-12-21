@@ -1,12 +1,20 @@
 # QuattroNoid
 
-A retro neon brick-breaker plugin for `omarchy-shell` (Quickshell / Qt 6) with 12 original rounds, deterministic physics, and local top-10 high scores.
+A retro neon brick-breaker plugin for `omarchy-shell` (Quickshell / Qt 6) with 12 original rounds, 7 power-up capsules, combo scoring, mid-game resume, and local top-10 high scores.
 
 ## Install
 
 ```bash
-omarchy plugin add <repo-url> --enable
+omarchy plugin add https://github.com/advocu/omarchy-quattronoid --enable
 ```
+
+## Remove
+
+```bash
+omarchy plugin remove io.github.advocu.quattronoid
+```
+
+Note: `omarchy plugin remove` leaves your local state file (`~/.local/state/omarchy-quattronoid/scores.json`, which stores high scores, settings, and mid-game resume state) behind on disk.
 
 ## Keybinding
 
@@ -22,16 +30,17 @@ command may do nothing if you remove the bar icon.
 
 ## Controls
 
-- `Mouse`: Move paddle horizontally; left-click to launch or resume
+- `Mouse`: Move paddle horizontally; left-click to launch, fire laser, or pause/resume
 - `Left` / `Right` or `A` / `D`: Move paddle
-- `Space`: Launch ball or resume from pause
+- `Space`: Start from title, launch ball, fire laser, or resume from pause
+- `R`: Resume saved mid-game run from title screen
 - `P`: Pause / resume game in progress
 - `F2`: New game
 - `Esc`: Cancel initials entry, toggle pause mid-game, or close from start / game over
 
 ## High scores
 
-Top-10 high scores (with 3-character initials) are stored locally at:
+Top-10 high scores (with 3-character initials), settings, and mid-game resume state are stored locally at:
 
 `~/.local/state/omarchy-quattronoid/scores.json`
 

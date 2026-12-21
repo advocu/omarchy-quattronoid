@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c7"
+  readonly property string buildTag: "0.2.0-c8"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,8 +28,9 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c7
+    // quattronoid: build 0.2.0-c8
     console.log("quattronoid: build " + root.buildTag)
+    root.initPools()
     root.rebuildBricks()
   }
 
@@ -46,6 +47,7 @@ Item {
   property int contentMargin: Style.spacing.panelPadding
 
   onAccentChanged: {
+    root.updatePoolColors()
     backdropCanvas.requestPaint()
     titleLogoCanvas.requestPaint()
   }
@@ -202,8 +204,244 @@ Item {
   property bool reduceEffects: false
   property bool settingsDirty: false
 
+  property var savedRunData: null
+  readonly property bool hasSavedRun: savedRunData !== null
+
+  // --------------------------------------------------------------- pooled juice
+  readonly property int maxParticles: 192
+  readonly property int maxPopups: 24
+  readonly property int trailSlots: 8
+  property var px: []
+  property var py: []
+  property var pvx: []
+  property var pvy: []
+  property var plife: []
+  property var pmax: []
+  property var pcolIdx: []
+  property var psize: []
+  property int pCursor: 0
+  property var pColors: ["#89b4fa", "#f38ba8", "#cdd6f4", "#ffffff"]
+
+  property var popX: []
+  property var popY: []
+  property var popText: []
+  property var popLife: []
+  property var popMax: []
+  property var popColIdx: []
+  property int popCursor: 0
+
+  property var trailX: []
+  property var trailY: []
+  property var trailA: []
+  property int trailHead: 0
+
+  property real hitstopTimer: 0
+  property real shakeX: 0
+  property real shakeY: 0
+  property real shakeTime: 0
+  property real shakeMag: 0
+  property real paddleRecoil: 0
+  property real paddleGlowPulse: 0
+  property real tensionPhase: 0
+
+  function updatePoolColors() {
+    root.pColors = [
+      root.rgbaStr(root.accent, 1.0),
+      root.rgbaStr(root.urgent, 1.0),
+      root.rgbaStr(root.foreground, 1.0),
+      "rgba(255,255,255,1.0)"
+    ]
+  }
+
+  function initPools() {
+    var n = root.maxParticles
+    root.px = new Array(n); root.py = new Array(n)
+    root.pvx = new Array(n); root.pvy = new Array(n)
+    root.plife = new Array(n); root.pmax = new Array(n)
+    root.pcolIdx = new Array(n); root.psize = new Array(n)
+    for (var i = 0; i < n; i++) {
+      root.px[i] = 0; root.py[i] = 0; root.pvx[i] = 0; root.pvy[i] = 0
+      root.plife[i] = 0; root.pmax[i] = 1; root.pcolIdx[i] = 0; root.psize[i] = 2
+    }
+    var m = root.maxPopups
+    root.popX = new Array(m); root.popY = new Array(m); root.popText = new Array(m)
+    root.popLife = new Array(m); root.popMax = new Array(m); root.popColIdx = new Array(m)
+    for (var j = 0; j < m; j++) {
+      root.popX[j] = 0; root.popY[j] = 0; root.popText[j] = ""
+      root.popLife[j] = 0; root.popMax[j] = 1; root.popColIdx[j] = 0
+    }
+    var ts = root.trailSlots * 3
+    root.trailX = new Array(ts); root.trailY = new Array(ts); root.trailA = new Array(ts)
+    for (var k = 0; k < ts; k++) {
+      root.trailX[k] = 0; root.trailY[k] = 0; root.trailA[k] = 0
+    }
+    root.updatePoolColors()
+  }
+
+  function clearJuice() {
+    for (var i = 0; i < root.px.length; i++) root.plife[i] = 0
+    for (var j = 0; j < root.popLife.length; j++) root.popLife[j] = 0
+    for (var k = 0; k < root.trailA.length; k++) root.trailA[k] = 0
+    root.hitstopTimer = 0
+    root.shakeX = 0; root.shakeY = 0; root.shakeTime = 0; root.shakeMag = 0
+    root.paddleRecoil = 0; root.paddleGlowPulse = 0
+  }
+
+  function spawnBurst(gx, gy, count, colIdx, speedScale) {
+    if (root.px.length === 0) return
+    var n = root.reduceEffects ? Math.max(2, Math.floor(count / 3)) : count
+    for (var i = 0; i < n; i++) {
+      var idx = root.pCursor
+      root.pCursor = (idx + 1) % root.maxParticles
+      var ang = (i / n) * Math.PI * 2 + (idx % 7) * 0.13
+      var spd = (60 + ((idx * 37) % 140)) * (speedScale || 1)
+      root.px[idx] = gx
+      root.py[idx] = gy
+      root.pvx[idx] = Math.cos(ang) * spd
+      root.pvy[idx] = Math.sin(ang) * spd - 35
+      root.pmax[idx] = 0.35 + ((idx % 5) * 0.05)
+      root.plife[idx] = root.pmax[idx]
+      root.pcolIdx[idx] = colIdx
+      root.psize[idx] = (i % 3 === 0) ? 3.5 : 2.2
+    }
+  }
+
+  function spawnPopup(gx, gy, txt, colIdx) {
+    if (root.popLife.length === 0) return
+    var idx = root.popCursor
+    root.popCursor = (idx + 1) % root.maxPopups
+    root.popX[idx] = gx
+    root.popY[idx] = gy
+    root.popText[idx] = txt
+    root.popMax[idx] = 0.7
+    root.popLife[idx] = 0.7
+    root.popColIdx[idx] = colIdx
+  }
+
+  function triggerShake(mag) {
+    if (root.reduceEffects) return
+    root.shakeMag = Math.min(4.0, Math.max(root.shakeMag, mag))
+    root.shakeTime = 0.12
+  }
+
+  function stepJuice(dt) {
+    for (var i = 0; i < root.px.length; i++) {
+      if (root.plife[i] > 0) {
+        root.px[i] += root.pvx[i] * dt
+        root.py[i] += root.pvy[i] * dt
+        root.pvy[i] += 220 * dt
+        root.plife[i] = Math.max(0, root.plife[i] - dt)
+      }
+    }
+    for (var j = 0; j < root.popLife.length; j++) {
+      if (root.popLife[j] > 0) {
+        root.popY[j] -= 28 * dt
+        root.popLife[j] = Math.max(0, root.popLife[j] - dt)
+      }
+    }
+    if (root.shakeTime > 0) {
+      root.shakeTime = Math.max(0, root.shakeTime - dt)
+      var frac = root.shakeTime / 0.12
+      var m = root.shakeMag * frac
+      root.shakeX = Math.max(-4, Math.min(4, Math.sin(root.shakeTime * 190) * m))
+      root.shakeY = Math.max(-4, Math.min(4, Math.cos(root.shakeTime * 230) * m))
+      if (root.shakeTime === 0) {
+        root.shakeX = 0; root.shakeY = 0; root.shakeMag = 0
+      }
+    }
+    if (root.paddleRecoil > 0) root.paddleRecoil = Math.max(0, root.paddleRecoil - 20 * dt)
+    if (root.paddleGlowPulse > 0) root.paddleGlowPulse = Math.max(0, root.paddleGlowPulse - 6 * dt)
+    root.tensionPhase += 5.5 * dt
+
+    if (root.game && root.mode === "play" && root.trailX.length > 0) {
+      var head = root.trailHead
+      var gballs = root.game.balls || []
+      for (var bi = 0; bi < 3; bi++) {
+        var slot = bi * root.trailSlots + head
+        if (bi < gballs.length && !gballs[bi].caught) {
+          root.trailX[slot] = gballs[bi].x
+          root.trailY[slot] = gballs[bi].y
+          root.trailA[slot] = 1.0
+        } else {
+          root.trailA[slot] = 0
+        }
+      }
+      root.trailHead = (head + 1) % root.trailSlots
+    }
+  }
+
+  function processJuiceEvents(evList) {
+    if (!evList) return
+    var kindLabels = { W: "WIDE!", M: "SPLIT!", L: "PULSE!", C: "CATCH!", S: "SLOW!", F: "SHIELD!", "+": "1UP!" }
+    for (var i = 0; i < evList.length; i++) {
+      var e = evList[i]
+      if (e.type === "brick_hit") {
+        root.spawnBurst(e.x, e.y, 6, e.tier === 3 ? 1 : 0, 0.8)
+      } else if (e.type === "brick_break") {
+        var cIdx = e.tier === 3 ? 1 : (e.tier === 2 ? 2 : 0)
+        root.spawnBurst(e.x, e.y, 12, cIdx, 1.1)
+        var pts = (e.tier === 3 ? 200 : (e.tier === 2 ? 100 : (e.tier === 6 ? 150 : 50))) * (root.comboMult || 1)
+        root.spawnPopup(e.x, e.y, "+" + pts, cIdx)
+        if (root.comboMult >= 2) root.spawnPopup(e.x, e.y - 12, "×" + root.comboMult + "!", 1)
+        if (e.tier === 3) {
+          if (!root.reduceEffects) root.hitstopTimer = 0.025
+          root.triggerShake(2.5)
+        }
+      } else if (e.type === "fuse_explode") {
+        root.spawnBurst(e.x, e.y, 24, 1, 1.5)
+        root.spawnPopup(e.x, e.y, "BLAST!", 1)
+        if (!root.reduceEffects) root.hitstopTimer = 0.025
+        root.triggerShake(3.5)
+      } else if (e.type === "powerup_catch") {
+        root.spawnBurst(e.x, e.y, 14, 0, 1.2)
+        root.spawnPopup(e.x, e.y - 14, kindLabels[e.kind] || "POWER!", 0)
+      } else if (e.type === "shield_bounce") {
+        root.spawnBurst(e.x, e.y, 14, 0, 1.1)
+        root.triggerShake(2.0)
+      } else if (e.type === "paddle_hit") {
+        root.paddleRecoil = 2.0
+        root.paddleGlowPulse = 1.0
+      } else if (e.type === "life_lost") {
+        root.triggerShake(4.0)
+      }
+    }
+  }
+
   property bool audioManifestOk: false
   property var audioManifest: ({})
+
+  function persistMidGame() {
+    if (!root.showTitle && root.game && (root.mode === "play" || (root.mode === "ready" && root.hasLaunched))) {
+      root.savedRunData = Noid.serializeState(root.game)
+      root.writeScores()
+    }
+  }
+
+  function resumeSavedRun() {
+    if (!root.savedRunData) return
+    var restored = Noid.deserializeState(root.savedRunData)
+    if (!restored) {
+      root.savedRunData = null
+      root.writeScores()
+      return
+    }
+    root.game = restored
+    root.showTitle = false
+    root.keyLeft = false
+    root.keyRight = false
+    root.pendingTargetX = null
+    root.enteringInitials = false
+    root.scoreSavedThisGame = false
+    root.clearJuice()
+    root.lastMs = Date.now()
+    if (root.game.mode === "play") {
+      Noid.pause(root.game)
+    }
+    root.syncFromGame()
+    root.rebuildBricks()
+    gameCanvas.requestPaint()
+    keyCatcher.forceActiveFocus()
+  }
 
   function logKeyOnce() {
     root.lastInputSource = "key"
@@ -287,6 +525,11 @@ Item {
     root.pendingTargetX = null
     root.enteringInitials = false
     root.scoreSavedThisGame = false
+    root.clearJuice()
+    if (root.savedRunData !== null) {
+      root.savedRunData = null
+      root.saveScores()
+    }
     root.lastMs = Date.now()
     root.syncFromGame()
     root.rebuildBricks()
@@ -310,6 +553,7 @@ Item {
     root.keyLeft = false
     root.keyRight = false
     root.stopAudio()
+    root.persistMidGame()
     console.log("quattronoid: pause")
   }
 
@@ -351,6 +595,13 @@ Item {
     if (!isFinite(dt) || dt < 0) dt = 0
     if (dt > 0.05) dt = 0.05
 
+    if (root.hitstopTimer > 0) {
+      root.hitstopTimer = Math.max(0, root.hitstopTimer - dt)
+      root.stepJuice(dt)
+      gameCanvas.requestPaint()
+      return
+    }
+
     var ev = Noid.step(root.game, dt, {
       left: root.keyLeft,
       right: root.keyRight,
@@ -358,6 +609,8 @@ Item {
     })
     root.pendingTargetX = null
     root.syncFromGame()
+    root.processJuiceEvents(root.game.events)
+    root.stepJuice(dt)
 
     if (ev.brickHit || ev.roundCleared) {
       root.rebuildBricks()
@@ -374,6 +627,10 @@ Item {
     }
     if (ev.gameOver) {
       root.stopAudio()
+      if (root.savedRunData !== null) {
+        root.savedRunData = null
+        root.saveScores()
+      }
       if (!root.scoreSavedThisGame && Noid.qualifies(root.highScores, root.score)) {
         root.enteringInitials = true
         initialsInput.text = ""
@@ -524,11 +781,18 @@ Item {
           if (typeof parsed.settings.musicEnabled === "boolean") root.musicEnabled = parsed.settings.musicEnabled
           if (typeof parsed.settings.reduceEffects === "boolean") root.reduceEffects = parsed.settings.reduceEffects
         }
+        if (parsed && parsed.savedRun && Noid.deserializeState(parsed.savedRun) !== null) {
+          root.savedRunData = parsed.savedRun
+        } else {
+          root.savedRunData = null
+        }
       } catch (e) {
         root.highScores = []
+        root.savedRunData = null
       }
     } else {
       root.highScores = []
+      root.savedRunData = null
     }
     root.scoresLoaded = true
     backdropCanvas.requestPaint()
@@ -544,6 +808,7 @@ Item {
         musicEnabled: root.musicEnabled,
         reduceEffects: root.reduceEffects
       },
+      savedRun: root.savedRunData,
       scores: root.highScores
     }, null, 2) + "\n"
     scoresFile.setText(payload)
@@ -710,6 +975,10 @@ Item {
             if (root.showTitle) return
             if (root.paused) root.resumeGame()
             else if (root.mode === "play" || (root.mode === "ready" && root.hasLaunched)) root.pauseGame()
+            event.accepted = true
+          } else if (event.key === Qt.Key_R) {
+            if (event.isAutoRepeat) { event.accepted = true; return }
+            if (root.showTitle && root.hasSavedRun) root.resumeSavedRun()
             event.accepted = true
           } else if (event.key === Qt.Key_F2) {
             if (event.isAutoRepeat) { event.accepted = true; return }
@@ -930,9 +1199,12 @@ Item {
               radius: Math.max(4, root.cornerRadius * 0.6)
               antialiasing: true
               color: root.mix("#07080d", root.accent, 0.08)
-              border.width: 1
-              border.color: root.accent
+              border.width: (!root.showTitle && root.mode !== "over" && root.lives === 1) ? 2 : 1
+              border.color: (!root.showTitle && root.mode !== "over" && root.lives === 1)
+                            ? root.mix(root.accent, root.urgent, root.reduceEffects ? 0.65 : (0.5 + 0.5 * Math.sin(root.tensionPhase)))
+                            : root.accent
               clip: true
+              transform: Translate { x: root.shakeX; y: root.shakeY }
 
               readonly property real k: Math.min(width / Noid.FIELD_W, height / Noid.FIELD_H)
               readonly property real ox: (width - Noid.FIELD_W * k) / 2
@@ -1189,8 +1461,27 @@ Item {
                       ctx.fillRect(ox + (bolt.x - Noid.BOLT_W / 2) * k, oy + bolt.y * k, Noid.BOLT_W * k, Noid.BOLT_H * k)
                     }
 
-                    // Extra balls (g.balls[1..]) for multiball
+                    // Ball motion trail (ring buffer, zero GC churn)
                     var gballs = root.game.balls || []
+                    var trailMax = root.reduceEffects ? 3 : root.trailSlots
+                    for (var ti = 0; ti < trailMax; ti++) {
+                      var tIdx = (root.trailHead - 1 - ti + root.trailSlots) % root.trailSlots
+                      var tAlpha = (1 - ti / trailMax) * 0.28
+                      for (var tbi = 0; tbi < gballs.length; tbi++) {
+                        var tSlot = tbi * root.trailSlots + tIdx
+                        if (root.trailA[tSlot] > 0) {
+                          ctx.save()
+                          ctx.globalAlpha = tAlpha
+                          ctx.fillStyle = root.pColors[0]
+                          ctx.beginPath()
+                          ctx.arc(ox + root.trailX[tSlot] * k, oy + root.trailY[tSlot] * k, Math.max(2, (Noid.BALL_R - ti * 0.5) * k), 0, Math.PI * 2)
+                          ctx.fill()
+                          ctx.restore()
+                        }
+                      }
+                    }
+
+                    // Extra balls (g.balls[1..]) for multiball
                     for (var gi = 1; gi < gballs.length; gi++) {
                       var gb = gballs[gi]
                       var gbx = ox + gb.x * k
@@ -1204,6 +1495,33 @@ Item {
                       ctx.beginPath()
                       ctx.arc(gbx, gby, gbr, 0, Math.PI * 2)
                       ctx.fill()
+                    }
+
+                    // 192-particle pooled sparks & shards
+                    for (var pi = 0; pi < root.px.length; pi++) {
+                      if (root.plife[pi] > 0) {
+                        var pa = root.plife[pi] / root.pmax[pi]
+                        var ps = root.psize[pi] * k
+                        ctx.save()
+                        ctx.globalAlpha = pa
+                        ctx.fillStyle = root.pColors[root.pcolIdx[pi]]
+                        ctx.fillRect(ox + root.px[pi] * k - ps / 2, oy + root.py[pi] * k - ps / 2, ps, ps)
+                        ctx.restore()
+                      }
+                    }
+
+                    // 24-slot floating score & combo popups
+                    ctx.textAlign = "center"
+                    ctx.textBaseline = "middle"
+                    ctx.font = "bold " + Math.max(10, Math.round(11 * k)) + "px " + (root.fontFamily || "sans-serif")
+                    for (var ppi = 0; ppi < root.popLife.length; ppi++) {
+                      if (root.popLife[ppi] > 0) {
+                        ctx.save()
+                        ctx.globalAlpha = root.popLife[ppi] / root.popMax[ppi]
+                        ctx.fillStyle = root.pColors[root.popColIdx[ppi]]
+                        ctx.fillText(root.popText[ppi], ox + root.popX[ppi] * k, oy + root.popY[ppi] * k)
+                        ctx.restore()
+                      }
                     }
                   }
 
@@ -1300,7 +1618,7 @@ Item {
                 width: root.paddleW * fieldItem.k
                 height: Noid.PADDLE_H * fieldItem.k
                 x: fieldItem.ox + root.paddleX * fieldItem.k - width / 2
-                y: fieldItem.oy + Noid.PADDLE_Y * fieldItem.k
+                y: fieldItem.oy + (Noid.PADDLE_Y + root.paddleRecoil) * fieldItem.k
 
                 Rectangle {
                   visible: !root.reduceEffects
@@ -1319,7 +1637,7 @@ Item {
                   radius: height / 2
                   antialiasing: true
                   color: root.accent
-                  opacity: 0.28
+                  opacity: 0.28 + root.paddleGlowPulse * 0.35
                 }
                 Rectangle {
                   anchors.fill: parent
@@ -1525,17 +1843,34 @@ Item {
                   }
                 }
 
-                // Primary PLAY CTA
-                Button {
-                  id: playButton
-                  objectName: "playButton"
+                // Primary PLAY + RESUME CTAs
+                Row {
                   anchors.horizontalCenter: parent.horizontalCenter
-                  text: "PLAY (Space)"
-                  bordered: true
-                  fontFamily: root.fontFamily
-                  onClicked: {
-                    root.logMouseOnce()
-                    root.startFromTitle()
+                  spacing: Style.spacing.sm
+
+                  Button {
+                    id: resumeButton
+                    objectName: "resumeButton"
+                    visible: root.hasSavedRun
+                    text: "RESUME (R)"
+                    bordered: true
+                    fontFamily: root.fontFamily
+                    onClicked: {
+                      root.logMouseOnce()
+                      root.resumeSavedRun()
+                    }
+                  }
+
+                  Button {
+                    id: playButton
+                    objectName: "playButton"
+                    text: "PLAY (Space)"
+                    bordered: true
+                    fontFamily: root.fontFamily
+                    onClicked: {
+                      root.logMouseOnce()
+                      root.startFromTitle()
+                    }
                   }
                 }
 
