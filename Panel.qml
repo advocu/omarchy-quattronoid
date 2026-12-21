@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c8"
+  readonly property string buildTag: "0.2.0-c9"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c8
+    // quattronoid: build 0.2.0-c9
     console.log("quattronoid: build " + root.buildTag)
     root.initPools()
     root.rebuildBricks()
@@ -377,38 +377,66 @@ Item {
       var e = evList[i]
       if (e.type === "brick_hit") {
         root.spawnBurst(e.x, e.y, 6, e.tier === 3 ? 1 : 0, 0.8)
+        if (e.tier === 9 || e.tier === 5) root.playSfx(sfxSteel)
+        else if (e.tier === 3) root.playSfx(sfxArmored)
+        else if (e.tier === 2 || e.tier === 6) root.playSfx(sfxTough)
+        else root.playComboSfx(e.comboStep || 1)
       } else if (e.type === "brick_break") {
         var cIdx = e.tier === 3 ? 1 : (e.tier === 2 ? 2 : 0)
         root.spawnBurst(e.x, e.y, 12, cIdx, 1.1)
         var pts = (e.tier === 3 ? 200 : (e.tier === 2 ? 100 : (e.tier === 6 ? 150 : 50))) * (root.comboMult || 1)
         root.spawnPopup(e.x, e.y, "+" + pts, cIdx)
         if (root.comboMult >= 2) root.spawnPopup(e.x, e.y - 12, "×" + root.comboMult + "!", 1)
+        if (e.tier === 9 || e.tier === 5) root.playSfx(sfxSteel)
+        else root.playComboSfx(e.comboStep || 1)
         if (e.tier === 3) {
           if (!root.reduceEffects) root.hitstopTimer = 0.025
           root.triggerShake(2.5)
         }
+      } else if (e.type === "prism_hit") {
+        root.playSfx(sfxSteel)
       } else if (e.type === "fuse_explode") {
         root.spawnBurst(e.x, e.y, 24, 1, 1.5)
         root.spawnPopup(e.x, e.y, "BLAST!", 1)
+        root.playSfx(sfxExplode)
         if (!root.reduceEffects) root.hitstopTimer = 0.025
         root.triggerShake(3.5)
+      } else if (e.type === "powerup_drop") {
+        root.playSfx(sfxPowDrop)
       } else if (e.type === "powerup_catch") {
         root.spawnBurst(e.x, e.y, 14, 0, 1.2)
         root.spawnPopup(e.x, e.y - 14, kindLabels[e.kind] || "POWER!", 0)
+        root.playSfx(sfxPowCatch)
+      } else if (e.type === "extra_life") {
+        root.playSfx(sfxPowAct)
+      } else if (e.type === "laser_fire") {
+        root.playSfx(sfxLaser)
       } else if (e.type === "shield_bounce") {
         root.spawnBurst(e.x, e.y, 14, 0, 1.1)
+        root.playSfx(sfxShield)
         root.triggerShake(2.0)
       } else if (e.type === "paddle_hit") {
         root.paddleRecoil = 2.0
         root.paddleGlowPulse = 1.0
+        root.playSfx(sfxPaddle)
+      } else if (e.type === "wall_hit") {
+        root.playSfx(sfxWall)
       } else if (e.type === "life_lost") {
+        root.playSfx(sfxLifeLost)
         root.triggerShake(4.0)
+      } else if (e.type === "round_clear") {
+        root.playSfx(sfxRoundClear)
+      } else if (e.type === "game_over") {
+        root.playSfx(sfxGameOver)
       }
     }
   }
 
-  property bool audioManifestOk: false
-  property var audioManifest: ({})
+  readonly property real musicVolume: 0.55
+  property string currentMusicTrack: ""
+  property string activeDeck: "A"
+  property real xfadeElapsed: 0
+  readonly property bool musicActive: (musicDeckA.playbackState === MediaPlayer.PlayingState) || (musicDeckB.playbackState === MediaPlayer.PlayingState)
 
   function persistMidGame() {
     if (!root.showTitle && root.game && (root.mode === "play" || (root.mode === "ready" && root.hasLaunched))) {
@@ -419,6 +447,7 @@ Item {
 
   function resumeSavedRun() {
     if (!root.savedRunData) return
+    root.playSfx(sfxUiClick)
     var restored = Noid.deserializeState(root.savedRunData)
     if (!restored) {
       root.savedRunData = null
@@ -439,6 +468,7 @@ Item {
     }
     root.syncFromGame()
     root.rebuildBricks()
+    root.syncMusic()
     gameCanvas.requestPaint()
     keyCatcher.forceActiveFocus()
   }
@@ -486,6 +516,7 @@ Item {
     if ((t.slow || 0) > 0) pills.push("S " + Math.ceil(t.slow) + "s")
     if ((t.shield || 0) > 0) pills.push("F " + Math.ceil(t.shield) + "s")
     root.activePowerupList = pills
+    root.syncMusic()
   }
 
   function rebuildBricks() {
@@ -513,6 +544,7 @@ Item {
   }
 
   function startFromTitle() {
+    root.playSfx(sfxUiClick)
     root.showTitle = false
     root.newGame()
     keyCatcher.forceActiveFocus()
@@ -533,6 +565,7 @@ Item {
     root.lastMs = Date.now()
     root.syncFromGame()
     root.rebuildBricks()
+    root.syncMusic()
     gameCanvas.requestPaint()
     keyCatcher.forceActiveFocus()
   }
@@ -552,7 +585,7 @@ Item {
     root.paused = true
     root.keyLeft = false
     root.keyRight = false
-    root.stopAudio()
+    root.syncMusic()
     root.persistMidGame()
     console.log("quattronoid: pause")
   }
@@ -561,6 +594,7 @@ Item {
     if (!root.game || !Noid.resume(root.game)) return
     root.paused = false
     root.lastMs = Date.now()
+    root.syncMusic()
     console.log("quattronoid: resume")
     keyCatcher.forceActiveFocus()
   }
@@ -617,16 +651,11 @@ Item {
     } else {
       gameCanvas.requestPaint()
     }
-    if (ev.paddleHit) root.sfx("paddle")
-    if (ev.brickHit) root.sfx("brick")
-    if (ev.wallHit) root.sfx("wall")
-    if (ev.roundCleared) root.sfx("clear")
     if (ev.lifeLost) {
       console.log("quattronoid: life lost")
-      root.sfx("lose")
     }
     if (ev.gameOver) {
-      root.stopAudio()
+      root.syncMusic()
       if (root.savedRunData !== null) {
         root.savedRunData = null
         root.saveScores()
@@ -669,10 +698,11 @@ Item {
   }
 
   function toggleSetting(key) {
+    root.playSfx(sfxUiClick)
     if (key === "sfx") root.sfxEnabled = !root.sfxEnabled
     else if (key === "music") {
       root.musicEnabled = !root.musicEnabled
-      if (!root.musicEnabled) root.stopAudio()
+      root.syncMusic()
     } else if (key === "reduceEffects") {
       root.reduceEffects = !root.reduceEffects
       backdropCanvas.requestPaint()
@@ -684,77 +714,145 @@ Item {
   }
 
   // ------------------------------------------------------------------ audio
-  FileView {
-    id: soundsManifestFile
-    path: Qt.resolvedUrl("audio/sounds.json").toString().replace(/^file:\/\//, "")
-    printErrors: false
-    onLoaded: {
-      try {
-        var parsed = JSON.parse(soundsManifestFile.text())
-        if (parsed && typeof parsed === "object") {
-          root.audioManifest = parsed
-          root.audioManifestOk = true
-          return
+  AudioOutput { id: musicOutA; volume: 0 }
+  AudioOutput { id: musicOutB; volume: 0 }
+
+  MediaPlayer {
+    id: musicDeckA
+    objectName: "musicDeckA"
+    audioOutput: musicOutA
+    loops: MediaPlayer.Infinite
+  }
+
+  MediaPlayer {
+    id: musicDeckB
+    objectName: "musicDeckB"
+    audioOutput: musicOutB
+    loops: MediaPlayer.Infinite
+  }
+
+  Timer {
+    id: xfadeTimer
+    interval: 20
+    repeat: true
+    onTriggered: {
+      root.xfadeElapsed += 0.02
+      var t = Math.min(1.0, root.xfadeElapsed / 0.4)
+      var inVol = root.musicVolume * t
+      var outVol = root.musicVolume * (1.0 - t)
+      if (root.activeDeck === "B") {
+        musicOutB.volume = inVol
+        musicOutA.volume = outVol
+        if (t >= 1.0) {
+          musicDeckA.stop()
+          musicOutA.volume = 0
+          xfadeTimer.stop()
         }
-      } catch (e) {}
-      root.audioManifestOk = false
-    }
-    onLoadFailed: function(err) {
-      root.audioManifestOk = false
-    }
-  }
-
-  Loader {
-    id: audioLoader
-    active: root.audioManifestOk
-    sourceComponent: audioComponent
-  }
-
-  Component {
-    id: audioComponent
-    Item {
-      id: audioRoot
-      property alias paddle: sfxPaddle
-      property alias brick: sfxBrick
-      property alias wall: sfxWall
-      property alias lose: sfxLose
-      property alias clear: sfxClear
-      property alias music: bgMusic
-
-      function soundUrl(key) {
-        var rel = root.audioManifest && root.audioManifest[key]
-        return (typeof rel === "string" && rel.length > 0) ? Qt.resolvedUrl("audio/" + rel) : ""
-      }
-
-      SoundEffect { id: sfxPaddle; source: audioRoot.soundUrl("paddle") }
-      SoundEffect { id: sfxBrick; source: audioRoot.soundUrl("brick") }
-      SoundEffect { id: sfxWall; source: audioRoot.soundUrl("wall") }
-      SoundEffect { id: sfxLose; source: audioRoot.soundUrl("lose") }
-      SoundEffect { id: sfxClear; source: audioRoot.soundUrl("clear") }
-
-      AudioOutput { id: musicOut }
-      MediaPlayer {
-        id: bgMusic
-        audioOutput: musicOut
-        source: audioRoot.soundUrl("music")
-        loops: MediaPlayer.Infinite
+      } else {
+        musicOutA.volume = inVol
+        musicOutB.volume = outVol
+        if (t >= 1.0) {
+          musicDeckB.stop()
+          musicOutB.volume = 0
+          xfadeTimer.stop()
+        }
       }
     }
   }
 
-  function sfx(name) {
-    if (!root.sfxEnabled || !audioLoader.item) return
-    var eff = audioLoader.item[name]
-    if (eff && eff.status === SoundEffect.Ready) {
-      eff.play()
-    }
+  function desiredMusicTrack() {
+    if (!root.opened || !root.musicEnabled || root.paused) return ""
+    if (root.showTitle) return "title"
+    if (root.mode === "over") return "game_over"
+    if (root.round >= 7 || root.lives === 1) return "play_drive"
+    return "play_calm"
+  }
+
+  function trackUrl(name) {
+    if (name === "title") return Qt.resolvedUrl("audio/music/title.ogg")
+    if (name === "play_calm") return Qt.resolvedUrl("audio/music/play_calm.ogg")
+    if (name === "play_drive") return Qt.resolvedUrl("audio/music/play_drive.ogg")
+    if (name === "game_over") return Qt.resolvedUrl("audio/music/game_over.ogg")
+    return ""
   }
 
   function stopAudio() {
-    if (!audioLoader.item) return
-    if (audioLoader.item.music) {
-      audioLoader.item.music.stop()
+    xfadeTimer.stop()
+    musicDeckA.stop()
+    musicDeckB.stop()
+    musicOutA.volume = 0
+    musicOutB.volume = 0
+    root.currentMusicTrack = ""
+  }
+
+  function syncMusic() {
+    var target = root.desiredMusicTrack()
+    if (target === "") {
+      root.stopAudio()
+      return
     }
+    if (target === root.currentMusicTrack && root.musicActive) return
+    var wasPlaying = root.musicActive && root.currentMusicTrack !== ""
+    root.currentMusicTrack = target
+    var url = root.trackUrl(target)
+    if (!wasPlaying) {
+      xfadeTimer.stop()
+      root.activeDeck = "A"
+      musicDeckB.stop()
+      musicOutB.volume = 0
+      musicDeckA.source = url
+      musicOutA.volume = root.musicVolume
+      musicDeckA.play()
+    } else {
+      var nextDeck = root.activeDeck === "A" ? "B" : "A"
+      root.activeDeck = nextDeck
+      root.xfadeElapsed = 0
+      if (nextDeck === "B") {
+        musicDeckB.source = url
+        musicOutB.volume = 0
+        musicDeckB.play()
+      } else {
+        musicDeckA.source = url
+        musicOutA.volume = 0
+        musicDeckA.play()
+      }
+      xfadeTimer.restart()
+    }
+  }
+
+  SoundEffect { id: sfxPaddle; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/paddle_hit.wav") }
+  SoundEffect { id: sfxWall; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/wall_tick.wav") }
+  SoundEffect { id: sfxHit1; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_01.wav") }
+  SoundEffect { id: sfxHit2; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_02.wav") }
+  SoundEffect { id: sfxHit3; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_03.wav") }
+  SoundEffect { id: sfxHit4; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_04.wav") }
+  SoundEffect { id: sfxHit5; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_05.wav") }
+  SoundEffect { id: sfxHit6; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_06.wav") }
+  SoundEffect { id: sfxHit7; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_07.wav") }
+  SoundEffect { id: sfxHit8; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_08.wav") }
+  SoundEffect { id: sfxTough; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_tough.wav") }
+  SoundEffect { id: sfxArmored; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_armored.wav") }
+  SoundEffect { id: sfxSteel; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_steel.wav") }
+  SoundEffect { id: sfxExplode; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_explode.wav") }
+  SoundEffect { id: sfxPowDrop; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/powerup_drop.wav") }
+  SoundEffect { id: sfxPowCatch; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/powerup_catch.wav") }
+  SoundEffect { id: sfxPowAct; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/powerup_activate.wav") }
+  SoundEffect { id: sfxLaser; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/laser_pulse.wav") }
+  SoundEffect { id: sfxShield; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/shield_bounce.wav") }
+  SoundEffect { id: sfxLifeLost; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/life_lost.wav") }
+  SoundEffect { id: sfxRoundClear; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/round_clear.wav") }
+  SoundEffect { id: sfxGameOver; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/game_over_sfx.wav") }
+  SoundEffect { id: sfxUiClick; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/ui_click.wav") }
+
+  function playSfx(eff) {
+    if (!root.sfxEnabled || !root.opened || !eff) return
+    if (eff.status === SoundEffect.Ready) eff.play()
+  }
+
+  function playComboSfx(stepNum) {
+    var s = Math.max(1, Math.min(8, Math.floor(stepNum || 1)))
+    var arr = [sfxHit1, sfxHit2, sfxHit3, sfxHit4, sfxHit5, sfxHit6, sfxHit7, sfxHit8]
+    root.playSfx(arr[s - 1])
   }
 
   // copied from quattrocell Panel.qml:237-278
@@ -795,6 +893,7 @@ Item {
       root.savedRunData = null
     }
     root.scoresLoaded = true
+    root.syncMusic()
     backdropCanvas.requestPaint()
   }
 
@@ -870,6 +969,7 @@ Item {
     root.keyRight = false
     root.lastMs = Date.now()
     root.attractLastMs = Date.now()
+    root.syncMusic()
     backdropCanvas.requestPaint()
     gameCanvas.requestPaint()
     titleLogoCanvas.requestPaint()
@@ -882,10 +982,10 @@ Item {
     if (!root.showTitle && (root.mode === "play" || (root.mode === "ready" && root.hasLaunched))) {
       root.pauseGame()
     }
-    root.stopAudio()
     root.keyLeft = false
     root.keyRight = false
     root.opened = false
+    root.syncMusic()
     if (root.scoreSavedThisGame || root.settingsDirty) {
       root.writeScores()
       root.settingsDirty = false
@@ -1170,6 +1270,7 @@ Item {
                   enabled: pauseButton.canToggle
                   onClicked: {
                     root.logMouseOnce()
+                    root.playSfx(sfxUiClick)
                     if (root.paused) root.resumeGame()
                     else root.pauseGame()
                     keyCatcher.forceActiveFocus()

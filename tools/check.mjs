@@ -118,7 +118,7 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   assert(readme.includes("omarchy plugin remove io.github.advocu.quattronoid"), "README missing remove cmd");
   assert(readme.toLowerCase().includes("leaves"), "README must note remove leaves scores.json behind");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c8",
+    "quattronoid: build 0.2.0-c9",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
@@ -845,6 +845,51 @@ check("sim (o) serializeState/deserializeState round-trip", () => {
   assert(Noid.deserializeState(null) === null, "null should return null");
   assert(Noid.deserializeState({ version: 99 }) === null, "bad version should return null");
   assert(Noid.deserializeState({ version: 1, mode: "play", balls: "bad" }) === null, "corrupt state should return null");
+});
+
+// 5. Audio assets & Panel.qml QtMultimedia wiring
+check("audio assets & wiring", () => {
+  const musicTracks = [
+    "audio/music/title.ogg",
+    "audio/music/play_calm.ogg",
+    "audio/music/play_drive.ogg",
+    "audio/music/game_over.ogg"
+  ];
+  const sfxFiles = [
+    "audio/sfx/paddle_hit.wav",
+    "audio/sfx/wall_tick.wav",
+    "audio/sfx/brick_hit_01.wav",
+    "audio/sfx/brick_hit_02.wav",
+    "audio/sfx/brick_hit_03.wav",
+    "audio/sfx/brick_hit_04.wav",
+    "audio/sfx/brick_hit_05.wav",
+    "audio/sfx/brick_hit_06.wav",
+    "audio/sfx/brick_hit_07.wav",
+    "audio/sfx/brick_hit_08.wav",
+    "audio/sfx/brick_tough.wav",
+    "audio/sfx/brick_armored.wav",
+    "audio/sfx/brick_steel.wav",
+    "audio/sfx/brick_explode.wav",
+    "audio/sfx/powerup_drop.wav",
+    "audio/sfx/powerup_catch.wav",
+    "audio/sfx/powerup_activate.wav",
+    "audio/sfx/laser_pulse.wav",
+    "audio/sfx/shield_bounce.wav",
+    "audio/sfx/life_lost.wav",
+    "audio/sfx/round_clear.wav",
+    "audio/sfx/game_over_sfx.wav",
+    "audio/sfx/ui_click.wav"
+  ];
+
+  const creditsPath = path.join(rootDir, "audio/CREDITS.md");
+  assert(fs.existsSync(creditsPath) && fs.statSync(creditsPath).size > 0, "missing or empty audio/CREDITS.md");
+
+  const panel = readText("Panel.qml");
+  for (const rel of [...musicTracks, ...sfxFiles]) {
+    const full = path.join(rootDir, rel);
+    assert(fs.existsSync(full) && fs.statSync(full).size > 0, `missing or empty ${rel}`);
+    assert(panel.includes(`Qt.resolvedUrl("${rel}")`), `Panel.qml missing Qt.resolvedUrl("${rel}")`);
+  }
 });
 
 console.log(`${passed}/${total} checks passed`);

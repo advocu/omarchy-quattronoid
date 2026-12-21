@@ -46,9 +46,11 @@ Top-10 high scores (with 3-character initials), settings, and mid-game resume st
 
 ## Offline note
 
-QuattroNoid runs completely offline with zero network calls or external processes. Optional audio hooks remain inactive unless you supply a local `audio/sounds.json` manifest alongside sound files.
+QuattroNoid runs completely offline with zero network calls or external processes. Audio playback uses Qt 6 QtMultimedia directly with the bundled local files and stops immediately when paused, muted, or closed.
 
-## Credits
+## Audio & Credits
+
+Includes an original D-minor synthwave soundtrack (4 seamless OGG Vorbis loops + 23 16-bit PCM WAV sound effects, MIT) — see [audio/CREDITS.md](audio/CREDITS.md).
 
 Panel chrome follows Quattrolitaire by Gavin Nugent (https://github.com/28allday/Quattrolitaire), MIT
 
