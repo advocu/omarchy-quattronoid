@@ -126,7 +126,7 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   assert(readme.includes("omarchy plugin remove io.github.advocu.quattronoid"), "README missing remove cmd");
   assert(readme.toLowerCase().includes("leaves"), "README must note remove leaves scores.json behind");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c10",
+    "quattronoid: build 0.2.0-c11",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",

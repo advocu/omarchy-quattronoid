@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c10"
+  readonly property string buildTag: "0.2.0-c11"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c10
+    // quattronoid: build 0.2.0-c11
     console.log("quattronoid: build " + root.buildTag)
     root.buildNeonTables()
     root.initPools()
@@ -66,58 +66,60 @@ Item {
     return "rgba(" + r + "," + g + "," + b + "," + alpha + ")"
   }
 
-  // Fixed electric cyber-neon arena palette (COLOR AUTHORITY: Slice 1)
+  // Fixed vivid cyber-neon arena palette (0.2.0-c11 multi-color modern spectrum)
   readonly property var neon: ({
-    voidTop: "#050712",
-    voidBg: "#050712",
-    voidMid: "#070A1B",
-    voidBottom: "#0B0F24",
-    voidFloor: "#0B0F24",
-    text: "#F4FBFF",
-    green: "#00FF9C",
-    purple: "#B84DFF",
-    glass: "#D6070A18",
-    hudStrip: "#EB070A18",
-    scrim: "#8C03050E",
-    cyan: "#00F0FF",
-    cyanHi: "#B8FCFF",
-    violet: "#B84DFF",
-    violetHi: "#E6C6FF",
-    magenta: "#FF2A9D",
-    magentaHi: "#FFC2E4",
+    voidTop: "#08061A",
+    voidBg: "#08061A",
+    voidMid: "#120933",
+    voidHorizon: "#260D48",
+    voidBottom: "#0B0720",
+    voidFloor: "#0B0720",
+    text: "#F6FAFF",
+    green: "#00FFA3",
+    purple: "#B54CFF",
+    glass: "#D90A0A1C",
+    hudStrip: "#E60B0A1F",
+    scrim: "#8C050412",
+    cyan: "#00E5FF",
+    cyanHi: "#B8FAFF",
+    violet: "#B54CFF",
+    violetHi: "#E4C4FF",
+    magenta: "#FF2E97",
+    magentaHi: "#FFB8DC",
+    coral: "#FF7A1A",
     amber: "#FF9E00",
-    amberHi: "#FFD000",
+    amberHi: "#FFE066",
     lime: "#39FF14",
-    emerald: "#00FF9C",
-    gold: "#FFE600",
+    emerald: "#00FFA3",
+    gold: "#FFD600",
     chrome: "#9FB4D8",
     gunmetal: "#7E90B0",
-    steelCore: "#2A3348",
+    steelCore: "#2B364D",
     shield: "#00FFC8",
     shieldCore: "#D6FFF2",
-    white: "#F4FBFF",
-    muted: "#8FA3C8",
-    off: "#3A4466"
+    white: "#F6FAFF",
+    muted: "#95A4CC",
+    off: "#3B446B"
   })
 
   function brickRimHex(t) {
-    if (t === 2) return root.neon.violet
-    if (t === 3) return root.neon.magenta
+    if (t === 2) return "#C77DFF"
+    if (t === 3) return "#FF1E6E"
     if (t === 4) return root.neon.amber
     if (t === 5) return root.neon.lime
     if (t === 6) return root.neon.gold
-    if (t === 9) return root.neon.chrome
-    return root.neon.cyan
+    if (t === 9) return root.neon.gunmetal
+    return root.neon.magenta
   }
 
   function brickCoreHex(t) {
-    if (t === 2) return "#210A38"
-    if (t === 3) return "#360722"
-    if (t === 4) return "#3A2204"
-    if (t === 5) return "#06280F"
-    if (t === 6) return "#2E2A04"
+    if (t === 2) return "#5C2A8E"
+    if (t === 3) return "#7A123C"
+    if (t === 4) return "#7A4905"
+    if (t === 5) return "#145A10"
+    if (t === 6) return "#665805"
     if (t === 9) return root.neon.steelCore
-    return "#072A38"
+    return "#7A184C"
   }
 
   function pillHueHex(label) {
@@ -142,24 +144,28 @@ Item {
     readonly property int lostHp: (brickType === 9 || brickType === 5) ? 0 : Math.max(0, brickMaxHp - brickHp)
     readonly property string rimHex: root.brickRimHex(brickType)
 
-    radius: Math.max(2, 3 * unitScale)
+    radius: Math.max(3, 4 * unitScale)
     antialiasing: true
     color: root.brickCoreHex(brickType)
     border.width: Math.max(1, Math.round(1.5 * unitScale))
     border.color: rimHex
 
-    // Top specular highlight
+    // Glossy top glass highlight band
     Rectangle {
       visible: bf.brickType !== 9
-      x: Math.max(2, 3 * bf.unitScale)
-      y: Math.max(1, 2 * bf.unitScale)
-      width: Math.max(4, bf.width * 0.5)
-      height: 1
+      anchors.top: parent.top
+      anchors.topMargin: Math.max(1, 1.5 * bf.unitScale)
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.leftMargin: Math.max(2, 2.5 * bf.unitScale)
+      anchors.rightMargin: Math.max(2, 2.5 * bf.unitScale)
+      height: Math.max(2, bf.height * 0.30)
+      radius: Math.max(1, parent.radius - 1)
       color: "#FFFFFF"
-      opacity: 0.75
+      opacity: 0.34
     }
 
-    // Tough (2): inner bezel
+    // Tough (2): inner ultraviolet bezel
     Rectangle {
       visible: bf.brickType === 2
       anchors.fill: parent
@@ -168,11 +174,11 @@ Item {
       antialiasing: true
       color: "transparent"
       border.width: 1
-      border.color: root.neon.violetHi
-      opacity: 0.85
+      border.color: "#E8C8FF"
+      opacity: 0.90
     }
 
-    // Armored (3): 4 corner studs + 2 diagonal bars
+    // Armored (3): 4 corner studs + 3 diagonal armor bars
     Repeater {
       model: bf.brickType === 3 ? 4 : 0
       Rectangle {
@@ -181,23 +187,23 @@ Item {
         height: dotSize
         radius: dotSize / 2
         antialiasing: true
-        color: root.neon.magentaHi
-        opacity: 0.92
+        color: "#FF8AB8"
+        opacity: 0.95
         x: (index % 2 === 0) ? Math.max(2, 3 * bf.unitScale) : bf.width - width - Math.max(2, 3 * bf.unitScale)
         y: (index < 2) ? Math.max(2, 2.5 * bf.unitScale) : bf.height - height - Math.max(2, 2.5 * bf.unitScale)
       }
     }
     Repeater {
-      model: bf.brickType === 3 ? 2 : 0
+      model: bf.brickType === 3 ? 3 : 0
       Rectangle {
-        width: Math.max(1.5, 2 * bf.unitScale)
-        height: Math.max(6, bf.height * 0.75)
+        width: Math.max(1.5, 1.8 * bf.unitScale)
+        height: Math.max(6, bf.height * 0.72)
         radius: 1
         antialiasing: true
-        color: root.neon.magentaHi
-        opacity: 0.8
+        color: "#FFB3D1"
+        opacity: 0.85
         anchors.verticalCenter: parent.verticalCenter
-        x: bf.width * (index === 0 ? 0.35 : 0.65) - width / 2
+        x: bf.width * (0.28 + index * 0.22) - width / 2
         rotation: 28
       }
     }
@@ -208,11 +214,11 @@ Item {
       Rectangle {
         anchors.centerIn: parent
         width: Math.max(1.5, 2 * bf.unitScale)
-        height: Math.max(8, bf.height * 0.92)
+        height: Math.max(8, bf.height * 0.90)
         radius: 1
         antialiasing: true
         color: root.neon.chrome
-        opacity: 0.82
+        opacity: 0.88
         rotation: index === 0 ? 45 : -45
       }
     }
@@ -313,7 +319,11 @@ Item {
   property var psize: []
   property var pshape: []
   property int pCursor: 0
-  property var pColors: ["#00F0FF", "#FF2A9D", "#FFE600", "#FFFFFF", "#B84DFF", "#FF9E00", "#39FF14", "#00FF9C"]
+  property var neonNormRim: []
+  property var neonNormFill: []
+  property var neonNormHalo: []
+  property var neonNormSpec: []
+  property var pColors: ["#FF2E97", "#FF7A1A", "#FFD600", "#00FFA3", "#00E5FF", "#B54CFF", "#FFFFFF", "#FF1E6E", "#FF9E00", "#39FF14"]
 
   property var popX: []
   property var popY: []
@@ -369,86 +379,96 @@ Item {
   }
 
   function buildNeonTables() {
-    var rim = ["#00F0FF", "#00F0FF", "#B84DFF", "#FF2A9D", "#FF9E00", "#39FF14", "#FFE600", "#00F0FF", "#00F0FF", "#9FB4D8"]
-    var core = ["#072A38", "#072A38", "#210A38", "#360722", "#3A2204", "#06280F", "#2E2A04", "#072A38", "#072A38", "#2A3348"]
-    var spec = ["#B8FCFF", "#B8FCFF", "#E6C6FF", "#FFC2E4", "#FFF3B0", "#00FF9C", "#FFF7A8", "#B8FCFF", "#B8FCFF", "#C5E7FF"]
+    // 6-band rainbow neon spectrum for Normal bricks (by row % 6)
+    var normRim = ["#FF2E97", "#FF7A1A", "#FFD600", "#00FFA3", "#00E5FF", "#B54CFF"]
+    var normFillA = [0.34, 0.34, 0.32, 0.30, 0.32, 0.34]
+    var normSpec = ["#FF82C4", "#FFB366", "#FFF080", "#82FFD2", "#8CF4FF", "#D699FF"]
+    root.neonNormRim = []; root.neonNormFill = []; root.neonNormHalo = []; root.neonNormSpec = []
+    for (var nr = 0; nr < 6; nr++) {
+      root.neonNormRim.push(normRim[nr])
+      root.neonNormFill.push(neonRgba(normRim[nr], normFillA[nr]))
+      root.neonNormHalo.push(neonRgba(normRim[nr], 0.17))
+      root.neonNormSpec.push(neonRgba(normSpec[nr], 0.56))
+    }
+
+    // Special brick tables indexed directly by brick.type (0..9)
+    var rim = ["#00E5FF", "#FF2E97", "#C77DFF", "#FF1E6E", "#FF9E00", "#39FF14", "#FFE600", "#00E5FF", "#00E5FF", "#7E90B0"]
+    var fill = [
+      "rgba(0,229,255,0.32)",
+      "rgba(255,46,151,0.34)",
+      "rgba(157,78,221,0.36)",
+      "rgba(255,30,110,0.38)",
+      "rgba(255,158,0,0.38)",
+      "rgba(57,255,20,0.32)",
+      "rgba(255,230,0,0.34)",
+      "rgba(0,229,255,0.32)",
+      "rgba(0,229,255,0.32)",
+      "#2B364D"
+    ]
+    var spec = ["#8CF4FF", "#FF82C4", "#E6C6FF", "#FF8AB8", "#FFE066", "#A3FF8A", "#FFF7A8", "#8CF4FF", "#8CF4FF", "#B8CBE6"]
     root.neonCore = []; root.neonMid = []; root.neonHalo = []; root.neonGlass = []; root.neonSpec = []
     for (var t = 0; t < root.neonTypes; t++) {
-      root.neonCore.push(neonRgba(rim[t], 1.0))
-      root.neonMid.push(neonRgba(rim[t], 0.35))
-      root.neonHalo.push(neonRgba(rim[t], 0.18))
-      root.neonGlass.push(neonRgba(core[t], 0.92))
-      root.neonSpec.push(neonRgba(spec[t], 0.88))
+      root.neonCore.push(rim[t])
+      root.neonMid.push(neonRgba(rim[t], 0.45))
+      root.neonHalo.push(t === 9 ? "rgba(0,0,0,0)" : neonRgba(rim[t], 0.18))
+      root.neonGlass.push(fill[t])
+      root.neonSpec.push(neonRgba(spec[t], 0.62))
     }
 
-    // Combo rails: 0..3 = x1..x4 (#00F0FF -> #4F7CFF -> #B84DFF -> #FF2A9D), 4 = last-life (#FF2A9D)
-    var railHue = ["#00F0FF", "#4F7CFF", "#B84DFF", "#FF2A9D", "#FF2A9D"]
+    // Combo rails: 0=x1 cyan, 1=x2 violet, 2=x3 hot magenta, 3=x4 blazing gold-magenta, 4=last-life
+    var railHue = ["#00E5FF", "#B54CFF", "#FF2E97", "#FFD600", "#FF2E97"]
     root.neonRail = []
     for (var r = 0; r < 5; r++) {
-      root.neonRail.push([neonRgba(railHue[r], 0.14), neonRgba(railHue[r], 0.42), neonRgba(railHue[r], 0.92)])
+      root.neonRail.push([neonRgba(railHue[r], 0.22), neonRgba(railHue[r], 0.92)])
     }
 
-    // Comet trail: 8 segments x 2 passes alternating cyan/magenta
+    // Prismatic comet trail: 8 segments white -> cyan -> electric violet -> hot magenta
+    var trailHex = ["#FFFFFF", "#00E5FF", "#00C8FF", "#5B7CFA", "#9D4EDD", "#D938B8", "#FF2E97", "#FF2E97"]
     root.neonTrail = []
     for (var s = 0; s < 8; s++) {
-      var hx = (s % 2 === 0) ? "#00F0FF" : "#FF2A9D"
-      var fade = 1.0 - (s / 7.0)
-      root.neonTrail.push([neonRgba(hx, (0.24 * fade).toFixed(3)), neonRgba(hx, (0.72 * fade).toFixed(3))])
+      var hx = trailHex[s]
+      var fade = 1.0 - (s / 8.0)
+      root.neonTrail.push([neonRgba(hx, (0.30 * fade).toFixed(3)), neonRgba(hx, (0.85 * fade).toFixed(3))])
     }
 
-    // Shockwave ring fade steps: 0=amber(fuse), 1=cyan(powerup/shield), 2=magenta(armored)
-    var shockHue = ["#FF9E00", "#00F0FF", "#FF2A9D"]
-    root.neonShock = []
-    for (var sk = 0; sk < 3; sk++) {
-      var arr = []
-      for (var st = 0; st < 8; st++) {
-        var sa = 1.0 - (st / 8.0)
-        arr.push(neonRgba(shockHue[sk], (0.26 * sa).toFixed(3)))
-        arr.push(neonRgba(shockHue[sk], (0.90 * sa).toFixed(3)))
-      }
-      root.neonShock.push(arr)
-    }
+    // Shockwave ring colors: 0=amber(fuse), 1=cyan(powerup/shield), 2=magenta(armored)
+    root.neonShock = ["#FF9E00", "#00E5FF", "#FF2E97"]
 
     root.capColors = {
-      W: { rim: "#00F0FF", core: "#072A38", halo: "rgba(0,240,255,0.20)" },
-      M: { rim: "#FF2A9D", core: "#360722", halo: "rgba(255,42,157,0.20)" },
-      L: { rim: "#B84DFF", core: "#210A38", halo: "rgba(184,77,255,0.20)" },
-      C: { rim: "#00FF9C", core: "#04281C", halo: "rgba(0,255,156,0.20)" },
-      S: { rim: "#FF9E00", core: "#3A2204", halo: "rgba(255,158,0,0.20)" },
-      F: { rim: "#00C8FF", core: "#062033", halo: "rgba(0,200,255,0.20)" },
-      "+": { rim: "#FFE600", core: "#2E2A04", halo: "rgba(255,230,0,0.20)" }
+      W: { rim: "#00E5FF", core: "rgba(0,229,255,0.34)", halo: "rgba(0,229,255,0.24)" },
+      M: { rim: "#FF2E97", core: "rgba(255,46,151,0.36)", halo: "rgba(255,46,151,0.24)" },
+      L: { rim: "#B54CFF", core: "rgba(181,76,255,0.36)", halo: "rgba(181,76,255,0.24)" },
+      C: { rim: "#00FFA3", core: "rgba(0,255,163,0.34)", halo: "rgba(0,255,163,0.24)" },
+      S: { rim: "#FF9E00", core: "rgba(255,158,0,0.36)", halo: "rgba(255,158,0,0.24)" },
+      F: { rim: "#00C8FF", core: "rgba(0,200,255,0.34)", halo: "rgba(0,200,255,0.24)" },
+      "+": { rim: "#FFD600", core: "rgba(255,214,0,0.36)", halo: "rgba(255,214,0,0.24)" }
     }
 
     root.neonMisc = {
       white95: "rgba(255,255,255,0.95)",
       white85: "rgba(255,255,255,0.85)",
-      white70: "rgba(255,255,255,0.70)",
-      crackGlow: "rgba(0,240,255,0.45)",
-      ballOuter: "rgba(255,42,157,0.22)",
-      ballMid: "rgba(0,240,255,0.45)",
-      ballInner: "rgba(184,252,255,0.90)",
-      shieldHalo: "rgba(0,255,200,0.18)",
-      shieldMid: "rgba(0,255,200,0.45)",
-      shieldCore: "#D6FFF2",
-      boltHalo: "rgba(255,42,157,0.22)",
-      boltMid: "rgba(255,42,157,0.75)",
-      aimCyan: "rgba(0,240,255,0.85)",
-      aimHalo: "rgba(0,240,255,0.20)",
-      fusePulse: "#FFD000",
-      fuseDia: "#FFF3B0",
-      steelDark: "#1A2030",
-      steelBev: "#7E90B0",
-      steelX: "rgba(197,231,255,0.78)",
-      padBody: "#0B0F1C",
-      padTop: "#1B2236",
-      padRim: "#00F0FF",
-      padCap: "#FF2A9D",
-      popupStroke: "rgba(5,7,18,0.88)"
+      white34: "rgba(255,255,255,0.34)",
+      darkGlass: "rgba(10,10,28,0.86)",
+      crackGlow: "rgba(255,255,255,0.96)",
+      ballOuter: "rgba(255,46,151,0.26)",
+      ballMid: "rgba(0,229,255,0.68)",
+      ballInner: "#FFFFFF",
+      shieldHalo: "rgba(0,255,200,0.24)",
+      shieldMid: "rgba(0,255,200,0.58)",
+      shieldCore: "#E0FFF5",
+      boltHalo: "rgba(255,46,151,0.28)",
+      boltMid: "rgba(255,46,151,0.90)",
+      aimCyan: "rgba(0,229,255,0.90)",
+      aimHalo: "rgba(255,46,151,0.30)",
+      fusePulse: "#FFE066",
+      fuseDia: "#FFF5B8",
+      steelX: "rgba(205,224,250,0.88)",
+      popupStroke: "rgba(8,6,26,0.90)"
     }
   }
 
   function updatePoolColors() {
-    root.pColors = ["#00F0FF", "#FF2A9D", "#FFE600", "#FFFFFF", "#B84DFF", "#FF9E00", "#39FF14", "#00FF9C"]
+    root.pColors = ["#FF2E97", "#FF7A1A", "#FFD600", "#00FFA3", "#00E5FF", "#B54CFF", "#FFFFFF", "#FF1E6E", "#FF9E00", "#39FF14"]
   }
 
   function initPools() {
@@ -591,56 +611,63 @@ Item {
     }
   }
 
-  function tierToColorIdx(tier) {
-    if (tier === 3) return 1
-    if (tier === 2) return 4
-    if (tier === 4) return 5
-    if (tier === 5) return 6
+  function brickRowColorIdx(yCenter) {
+    var row = Math.round((yCenter - Noid.BRICK_H * 0.5 - Noid.BRICK_TOP) / (Noid.BRICK_H + Noid.BRICK_GAP))
+    if (row < 0) row = 0
+    return row % 6
+  }
+
+  function tierToColorIdx(tier, yCenter) {
+    if (tier === 1 && yCenter !== undefined) return root.brickRowColorIdx(yCenter)
+    if (tier === 3) return 7
+    if (tier === 2) return 5
+    if (tier === 4) return 8
+    if (tier === 5) return 9
     if (tier === 6) return 2
-    return 0
+    return 4
   }
 
   function processJuiceEvents(evList) {
     if (!evList) return
     var kindLabels = { W: "WIDE!", M: "SPLIT!", L: "PULSE!", C: "CATCH!", S: "SLOW!", F: "SHIELD!", "+": "1UP!" }
-    var kindCols = { W: 0, M: 1, L: 4, C: 7, S: 5, F: 0, "+": 2 }
+    var kindCols = { W: 4, M: 0, L: 5, C: 3, S: 8, F: 4, "+": 2 }
     for (var i = 0; i < evList.length; i++) {
       var e = evList[i]
       if (e.type === "brick_hit") {
-        root.spawnBurst(e.x, e.y, 6, root.tierToColorIdx(e.tier), 0.8)
+        root.spawnBurst(e.x, e.y, 7, root.tierToColorIdx(e.tier, e.y), 0.85)
         if (e.tier === 9 || e.tier === 5) root.playSfx(sfxSteel)
         else if (e.tier === 3) root.playSfx(sfxArmored)
         else if (e.tier === 2 || e.tier === 6) root.playSfx(sfxTough)
         else root.playComboSfx(e.comboStep || 1)
       } else if (e.type === "brick_break") {
-        var cIdx = root.tierToColorIdx(e.tier)
-        root.spawnBurst(e.x, e.y, 12, cIdx, 1.1)
+        var cIdx = root.tierToColorIdx(e.tier, e.y)
+        root.spawnBurst(e.x, e.y, 14, cIdx, 1.15)
         var pts = (e.tier === 3 ? 200 : (e.tier === 2 ? 100 : (e.tier === 6 ? 150 : 50))) * (root.comboMult || 1)
-        root.spawnPopup(e.x, e.y, "+" + pts, 3)
+        root.spawnPopup(e.x, e.y, "+" + pts, 6)
         if (root.comboMult >= 2) root.spawnPopup(e.x, e.y - 12, "×" + root.comboMult + "!", 2)
         if (e.tier === 9 || e.tier === 5) root.playSfx(sfxSteel)
         else root.playComboSfx(e.comboStep || 1)
         if (e.tier === 3) {
-          root.spawnRing(e.x, e.y, 2, 4, 20, 0.22)
+          root.spawnRing(e.x, e.y, 2, 4, 24, 0.24)
           if (!root.reduceEffects) root.hitstopTimer = 0.025
           root.triggerShake(2.5)
         }
       } else if (e.type === "prism_hit") {
-        root.spawnBurst(e.x, e.y, 6, 6, 0.9)
+        root.spawnBurst(e.x, e.y, 7, 9, 0.9)
         root.playSfx(sfxSteel)
       } else if (e.type === "fuse_explode") {
-        root.spawnBurst(e.x, e.y, 24, 5, 1.5)
-        root.spawnRing(e.x, e.y, 0, 6, 46, 0.38)
-        root.spawnPopup(e.x, e.y, "BLAST!", 5)
+        root.spawnBurst(e.x, e.y, 26, 8, 1.55)
+        root.spawnRing(e.x, e.y, 0, 6, 48, 0.38)
+        root.spawnPopup(e.x, e.y, "BLAST!", 2)
         root.playSfx(sfxExplode)
         if (!root.reduceEffects) root.hitstopTimer = 0.025
         root.triggerShake(3.5)
       } else if (e.type === "powerup_drop") {
         root.playSfx(sfxPowDrop)
       } else if (e.type === "powerup_catch") {
-        var kc = kindCols[e.kind] !== undefined ? kindCols[e.kind] : 0
-        root.spawnBurst(e.x, e.y, 14, kc, 1.2)
-        root.spawnRing(e.x, e.y, 1, 8, 30, 0.30)
+        var kc = kindCols[e.kind] !== undefined ? kindCols[e.kind] : 4
+        root.spawnBurst(e.x, e.y, 16, kc, 1.25)
+        root.spawnRing(e.x, e.y, 1, 8, 32, 0.30)
         root.spawnPopup(e.x, e.y - 14, kindLabels[e.kind] || "POWER!", kc)
         root.playSfx(sfxPowCatch)
       } else if (e.type === "extra_life") {
@@ -648,8 +675,8 @@ Item {
       } else if (e.type === "laser_fire") {
         root.playSfx(sfxLaser)
       } else if (e.type === "shield_bounce") {
-        root.spawnBurst(e.x, e.y, 14, 0, 1.1)
-        root.spawnRing(e.x, e.y, 1, 5, 26, 0.28)
+        root.spawnBurst(e.x, e.y, 14, 3, 1.1)
+        root.spawnRing(e.x, e.y, 1, 5, 28, 0.28)
         root.playSfx(sfxShield)
         root.triggerShake(2.0)
       } else if (e.type === "paddle_hit") {
@@ -1353,12 +1380,24 @@ Item {
           Rectangle {
             id: hudRow
             width: parent.width
-            height: 34
-            radius: 8
+            height: 36
+            radius: 10
             antialiasing: true
-            color: "#D90A1024"
+            color: root.neon.hudStrip
             border.width: 1
-            border.color: "#4400F0FF"
+            border.color: "#40B54CFF"
+            clip: true
+
+            // Hairline cyan -> violet -> magenta bottom neon accent divider
+            Row {
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.bottom: parent.bottom
+              height: 2
+              Rectangle { width: parent.width * 0.34; height: 2; color: "#00E5FF" }
+              Rectangle { width: parent.width * 0.32; height: 2; color: "#A855F7" }
+              Rectangle { width: parent.width * 0.34; height: 2; color: "#FF2E97" }
+            }
 
             Row {
               id: leftHud
@@ -1374,44 +1413,55 @@ Item {
                   text: "SCORE"
                   color: root.neon.muted
                   font.family: root.fontFamily
-                  font.pixelSize: 11
+                  font.pixelSize: 10
                   font.bold: true
-                  font.letterSpacing: 0.6
+                  font.letterSpacing: 0.8
                 }
                 Text {
                   text: root.score
-                  color: root.neon.text
+                  color: root.neon.cyan
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body
                   font.bold: true
                 }
               }
 
-              Text {
+              Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "ROUND " + root.round + " · " + root.roundName
-                color: root.neon.cyan
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
+                width: roundHudTxt.implicitWidth + 12
+                height: 22
+                radius: 11
+                color: "#291848"
+                border.width: 1
+                border.color: "#66B54CFF"
+                Text {
+                  id: roundHudTxt
+                  anchors.centerIn: parent
+                  text: "ROUND " + root.round + " · " + root.roundName
+                  color: "#E8DCFF"
+                  font.family: root.fontFamily
+                  font.pixelSize: Math.max(10, Style.font.body - 1)
+                  font.bold: true
+                }
               }
 
-              // Combo badge + decay bar
+              // Combo badge + glowing gradient decay bar
               Rectangle {
                 visible: root.combo >= 2
                 anchors.verticalCenter: parent.verticalCenter
-                width: comboText.implicitWidth + 12
-                height: Style.font.body + 6
-                radius: 5
-                color: "#38122E"
+                width: comboText.implicitWidth + 14
+                height: 22
+                radius: 11
+                color: "#3D1034"
                 border.width: 1
-                border.color: root.neon.magenta
+                border.color: root.comboMult >= 4 ? root.neon.gold : root.neon.magenta
+                clip: true
 
                 Text {
                   id: comboText
                   anchors.centerIn: parent
                   text: "×" + root.comboMult
-                  color: root.neon.text
+                  color: root.comboMult >= 4 ? root.neon.gold : "#FFE0F2"
                   font.family: root.fontFamily
                   font.pixelSize: Math.max(10, Style.font.body - 2)
                   font.bold: true
@@ -1419,10 +1469,9 @@ Item {
                 Rectangle {
                   anchors.left: parent.left
                   anchors.bottom: parent.bottom
-                  height: 2
-                  radius: 1
+                  height: 2.5
                   width: parent.width * Math.max(0, Math.min(1, root.comboTimer / Noid.COMBO_WINDOW))
-                  color: root.neon.magenta
+                  color: root.comboMult >= 4 ? "#FFD600" : "#FF2E97"
                 }
               }
 
@@ -1431,15 +1480,16 @@ Item {
                 model: root.activePowerupList
                 Rectangle {
                   readonly property string code: modelData.charAt(0)
-                  readonly property string pillAccent: code === "L" ? "#FF2A55"
-                    : (code === "C" ? root.neon.magenta
+                  readonly property string pillAccent: code === "L" ? root.neon.violet
+                    : (code === "C" ? root.neon.emerald
                     : (code === "S" ? root.neon.amber
-                    : (code === "F" ? root.neon.green : root.neon.cyan)))
+                    : (code === "F" ? "#00C8FF"
+                    : (code === "M" ? root.neon.magenta : root.neon.cyan))))
                   anchors.verticalCenter: parent.verticalCenter
-                  width: pillTxt.implicitWidth + 10
-                  height: Style.font.body + 4
-                  radius: 4
-                  color: "#141D3B"
+                  width: pillTxt.implicitWidth + 12
+                  height: 20
+                  radius: 10
+                  color: "#1B153B"
                   border.width: 1
                   border.color: pillAccent
                   Text {
@@ -1463,27 +1513,27 @@ Item {
               spacing: 10
 
               Row {
-                spacing: 5
+                spacing: 4
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
                   text: "LIVES"
                   color: root.neon.muted
                   font.family: root.fontFamily
-                  font.pixelSize: 11
+                  font.pixelSize: 10
                   font.bold: true
-                  font.letterSpacing: 0.6
+                  font.letterSpacing: 0.8
                 }
                 Repeater {
                   model: root.lives
                   Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 12
-                    height: 5
-                    radius: 2.5
+                    height: 6
+                    radius: 3
                     antialiasing: true
-                    color: root.neon.cyan
+                    color: index % 2 === 0 ? "#00E5FF" : "#FF2E97"
                     border.width: 1
-                    border.color: "#BFFFFF"
+                    border.color: "#B8FAFF"
                   }
                 }
               }
@@ -1494,11 +1544,11 @@ Item {
                 readonly property bool canToggle: !root.showTitle && (root.paused || root.mode === "play" || (root.mode === "ready" && root.hasLaunched))
                 width: pauseBtnRow.implicitWidth + 14
                 height: 24
-                radius: 6
+                radius: 12
                 antialiasing: true
-                color: canToggle ? "#131B36" : "#0B1024"
+                color: canToggle ? "#1C1640" : "#110E28"
                 border.width: 1
-                border.color: canToggle ? root.neon.cyan : "#2A3658"
+                border.color: canToggle ? "#9900E5FF" : "#2D2E54"
                 opacity: canToggle ? 1.0 : 0.45
 
                 Row {
@@ -1523,18 +1573,17 @@ Item {
                       anchors.centerIn: parent
                       text: "▶"
                       color: root.neon.cyan
-                      font.family: root.fontFamily
                       font.pixelSize: 9
                     }
                   }
 
                   Text {
-                    anchors.verticalCenter: parent.verticalCenter
                     text: root.paused ? "Resume" : "Pause"
                     color: root.neon.text
                     font.family: root.fontFamily
-                    font.pixelSize: Math.max(10, Style.font.body - 2)
+                    font.pixelSize: 11
                     font.bold: true
+                    anchors.verticalCenter: parent.verticalCenter
                   }
                 }
 
@@ -1543,10 +1592,8 @@ Item {
                   enabled: pauseButton.canToggle
                   onClicked: {
                     root.logMouseOnce()
-                    root.playSfx(sfxUiClick)
                     if (root.paused) root.resumeGame()
                     else root.pauseGame()
-                    keyCatcher.forceActiveFocus()
                   }
                 }
               }
@@ -1558,9 +1605,9 @@ Item {
                   text: "BEST"
                   color: root.neon.muted
                   font.family: root.fontFamily
-                  font.pixelSize: 11
+                  font.pixelSize: 10
                   font.bold: true
-                  font.letterSpacing: 0.6
+                  font.letterSpacing: 0.8
                 }
                 Text {
                   text: root.bestScore()
@@ -1597,7 +1644,7 @@ Item {
               readonly property real ox: (width - Noid.FIELD_W * k) / 2
               readonly property real oy: (height - Noid.FIELD_H * k) / 2
 
-              // Static cyber-neon void backdrop Canvas (repainted ONLY on resize/reduceEffects)
+              // Static vivid cyber-aurora synthwave backdrop Canvas (repainted ONLY on resize/theme/reduceEffects)
               Canvas {
                 id: backdropCanvas
                 objectName: "backdropCanvas"
@@ -1612,47 +1659,83 @@ Item {
                   if (w <= 0 || h <= 0) return
                   ctx.clearRect(0, 0, w, h)
 
-                  // Deep synthwave void gradient
-                  var bgGrad = ctx.createLinearGradient(0, 0, 0, h)
-                  bgGrad.addColorStop(0.0, root.neon.voidBg)
-                  bgGrad.addColorStop(0.58, root.neon.voidMid)
-                  bgGrad.addColorStop(1.0, root.neon.voidFloor)
-                  ctx.fillStyle = bgGrad
-                  ctx.fillRect(0, 0, w, h)
-
                   var k = fieldItem.k
                   var ox = fieldItem.ox
                   var oy = fieldItem.oy
                   var fw = Noid.FIELD_W * k
                   var fh = Noid.FIELD_H * k
+                  var yH = oy + fh * 0.58
 
-                  // Subtle upper-center radial atmosphere
+                  // Rich multi-stop cyber-aurora sky & floor gradient
+                  var bgGrad = ctx.createLinearGradient(0, 0, 0, h)
+                  bgGrad.addColorStop(0.00, "#08061A")
+                  bgGrad.addColorStop(0.32, "#120933")
+                  bgGrad.addColorStop(0.58, "#260D48")
+                  bgGrad.addColorStop(0.76, "#160A36")
+                  bgGrad.addColorStop(1.00, "#0B0720")
+                  ctx.fillStyle = bgGrad
+                  ctx.fillRect(0, 0, w, h)
+
+                  // Layered static radial aurora glows (pre-painted once)
                   if (!root.reduceEffects) {
-                    var atmo = ctx.createRadialGradient(ox + fw * 0.5, oy + fh * 0.25, 4, ox + fw * 0.5, oy + fh * 0.25, Math.max(fw, fh) * 0.72)
-                    atmo.addColorStop(0.0, "rgba(0, 240, 255, 0.08)")
-                    atmo.addColorStop(0.45, "rgba(184, 77, 255, 0.035)")
-                    atmo.addColorStop(1.0, "rgba(5, 7, 18, 0)")
-                    ctx.fillStyle = atmo
+                    // Left-mid hot magenta-pink aurora
+                    var magGlow = ctx.createRadialGradient(ox + fw * 0.16, oy + fh * 0.40, 6, ox + fw * 0.16, oy + fh * 0.40, fw * 0.62)
+                    magGlow.addColorStop(0.0, "rgba(255, 46, 151, 0.24)")
+                    magGlow.addColorStop(0.5, "rgba(181, 76, 255, 0.10)")
+                    magGlow.addColorStop(1.0, "rgba(8, 6, 26, 0)")
+                    ctx.fillStyle = magGlow
                     ctx.fillRect(0, 0, w, h)
+
+                    // Right-upper electric cyan aurora
+                    var cyanGlow = ctx.createRadialGradient(ox + fw * 0.84, oy + fh * 0.22, 6, ox + fw * 0.84, oy + fh * 0.22, fw * 0.58)
+                    cyanGlow.addColorStop(0.0, "rgba(0, 229, 255, 0.20)")
+                    cyanGlow.addColorStop(0.5, "rgba(0, 180, 255, 0.08)")
+                    cyanGlow.addColorStop(1.0, "rgba(8, 6, 26, 0)")
+                    ctx.fillStyle = cyanGlow
+                    ctx.fillRect(0, 0, w, h)
+
+                    // Centered synthwave violet-coral horizon sun halo
+                    var sunGlow = ctx.createRadialGradient(ox + fw * 0.5, yH, 4, ox + fw * 0.5, yH, fw * 0.48)
+                    sunGlow.addColorStop(0.0, "rgba(255, 107, 43, 0.18)")
+                    sunGlow.addColorStop(0.35, "rgba(255, 46, 151, 0.22)")
+                    sunGlow.addColorStop(0.7, "rgba(181, 76, 255, 0.14)")
+                    sunGlow.addColorStop(1.0, "rgba(11, 7, 32, 0)")
+                    ctx.fillStyle = sunGlow
+                    ctx.fillRect(0, 0, w, h)
+
+                    // Deterministic ambient bokeh star-dust micro-dots in upper sky
+                    var starCols = ["rgba(0,229,255,0.42)", "rgba(255,46,151,0.38)", "rgba(255,214,0,0.36)", "rgba(255,255,255,0.40)"]
+                    var seed = 1337
+                    for (var si = 0; si < 36; si++) {
+                      seed = (seed * 1664525 + 1013904223) % 4294967296
+                      var sx = ox + ((seed % 1000) / 1000.0) * fw
+                      seed = (seed * 1664525 + 1013904223) % 4294967296
+                      var sy = oy + ((seed % 1000) / 1000.0) * (fh * 0.54)
+                      var sr = (si % 5 === 0) ? 1.8 : 1.1
+                      ctx.fillStyle = starCols[si % starCols.length]
+                      ctx.beginPath()
+                      ctx.arc(sx, sy, sr, 0, Math.PI * 2)
+                      ctx.fill()
+                    }
                   }
 
-                  // Synthwave horizon band (~58% height)
-                  var yH = oy + fh * 0.58
+                  // Glowing magenta/violet synthwave horizon band
                   var vx = ox + fw * 0.5
                   var vy = oy + fh * 0.10
-
-                  ctx.fillStyle = "rgba(184, 77, 255, 0.10)"
-                  ctx.fillRect(ox, yH - 8, fw, 16)
-                  ctx.strokeStyle = "rgba(0, 240, 255, 0.34)"
-                  ctx.lineWidth = 1
+                  ctx.fillStyle = "rgba(255, 46, 151, 0.14)"
+                  ctx.fillRect(ox, yH - 10, fw, 20)
+                  ctx.fillStyle = "rgba(181, 76, 255, 0.18)"
+                  ctx.fillRect(ox, yH - 3, fw, 6)
+                  ctx.strokeStyle = "rgba(255, 130, 210, 0.65)"
+                  ctx.lineWidth = 1.25
                   ctx.beginPath()
                   ctx.moveTo(ox, yH)
                   ctx.lineTo(ox + fw, yH)
                   ctx.stroke()
 
-                  // Perspective synthwave floor grid below horizon
-                  var cols = root.reduceEffects ? 6 : 10
-                  ctx.strokeStyle = root.reduceEffects ? "rgba(0, 240, 255, 0.07)" : "rgba(0, 240, 255, 0.14)"
+                  // Dual-tone perspective synthwave floor grid below horizon
+                  var cols = root.reduceEffects ? 6 : 12
+                  ctx.strokeStyle = root.reduceEffects ? "rgba(0, 229, 255, 0.10)" : "rgba(0, 229, 255, 0.22)"
                   ctx.lineWidth = 1
                   ctx.beginPath()
                   for (var c = 0; c <= cols; c++) {
@@ -1664,35 +1747,41 @@ Item {
                   }
                   ctx.stroke()
 
-                  var rows = root.reduceEffects ? 4 : 7
+                  var rows = root.reduceEffects ? 4 : 8
                   for (var r = 1; r <= rows; r++) {
-                    var gy = yH + Math.pow(r / rows, 1.55) * (oy + fh - yH)
-                    ctx.strokeStyle = r >= rows - 1 ? "rgba(0, 240, 255, 0.18)" : "rgba(184, 77, 255, 0.15)"
+                    var gy = yH + Math.pow(r / rows, 1.5) * (oy + fh - yH)
+                    ctx.strokeStyle = (r % 2 === 0) ? "rgba(255, 46, 151, 0.24)" : "rgba(181, 76, 255, 0.22)"
                     ctx.beginPath()
                     ctx.moveTo(ox, gy)
                     ctx.lineTo(ox + fw, gy)
                     ctx.stroke()
                   }
 
-                  // Subtle CRT scanline sheen (skipped when reduceEffects is enabled)
-                  if (!root.reduceEffects) {
-                    ctx.fillStyle = "rgba(255, 255, 255, 0.018)"
-                    for (var sy = 0; sy < h; sy += 4) {
-                      ctx.fillRect(0, sy, w, 1)
-                    }
-                  }
-
-                  // Framed inner cyber-neon border (outer halo + crisp core)
-                  ctx.strokeStyle = "rgba(0, 240, 255, 0.18)"
+                  // Framed inner cyber-neon arena border
+                  ctx.strokeStyle = "rgba(181, 76, 255, 0.22)"
                   ctx.lineWidth = 4
-                  ctx.strokeRect(ox + 1.5, oy + 1.5, fw - 3, fh - 3)
-                  ctx.strokeStyle = "rgba(0, 240, 255, 0.52)"
+                  ctx.strokeRect(ox + 0.5, oy + 0.5, fw - 1, fh - 1)
+                  ctx.strokeStyle = "rgba(0, 229, 255, 0.45)"
                   ctx.lineWidth = 1
-                  ctx.strokeRect(ox + 1.5, oy + 1.5, fw - 3, fh - 3)
+                  ctx.strokeRect(ox + 0.5, oy + 0.5, fw - 1, fh - 1)
+
+                  // Sleek minimal neon corner brackets (cyan TL/BR, hot-magenta TR/BL)
+                  var bl = Math.max(12, Math.round(16 * k))
+                  ctx.lineWidth = 2.2
+                  ctx.strokeStyle = "#00E5FF"
+                  ctx.beginPath()
+                  ctx.moveTo(ox, oy + bl); ctx.lineTo(ox, oy); ctx.lineTo(ox + bl, oy)
+                  ctx.moveTo(ox + fw - bl, oy + fh); ctx.lineTo(ox + fw, oy + fh); ctx.lineTo(ox + fw, oy + fh - bl)
+                  ctx.stroke()
+                  ctx.strokeStyle = "#FF2E97"
+                  ctx.beginPath()
+                  ctx.moveTo(ox + fw - bl, oy); ctx.lineTo(ox + fw, oy); ctx.lineTo(ox + fw, oy + bl)
+                  ctx.moveTo(ox, oy + fh - bl); ctx.lineTo(ox, oy + fh); ctx.lineTo(ox + bl, oy + fh)
+                  ctx.stroke()
                 }
               }
 
-              // Dynamic gameplay Canvas (ZERO blur, ZERO CanvasGradient, ZERO per-frame allocations)
+              // Dynamic 60fps Canvas: rainbow jewel-glass bricks, shockwaves, prismatic trail, capsules, sparks (ZERO per-frame canvas blur or gradients)
               Canvas {
                 id: gameCanvas
                 objectName: "gameCanvas"
@@ -1715,22 +1804,31 @@ Item {
                   var fw = Noid.FIELD_W * k
                   var fh = Noid.FIELD_H * k
 
-                  // Combo-reactive side energy rails
-                  if (!root.showTitle) {
-                    var railIdx = root.combo >= 8 ? 2 : (root.combo >= 4 ? 1 : 0)
-                    var railFrac = root.combo >= 2 ? Math.max(0.18, Math.min(1.0, root.comboTimer / Noid.COMBO_WINDOW)) : 0.14
+                  // Combo-reactive side energy rails (x1 cyan -> x2 violet -> x3 magenta -> x4 gold)
+                  if (!root.showTitle && root.neonRail.length >= 5) {
+                    var railIdx = root.lives === 1 ? 4
+                                : (root.comboMult >= 4 ? 3
+                                : (root.comboMult >= 3 ? 2
+                                : (root.comboMult >= 2 ? 1 : 0)))
+                    var railFrac = root.combo >= 2 ? Math.max(0.24, Math.min(1.0, root.comboTimer / Noid.COMBO_WINDOW)) : 0.22
                     var railH = fh * railFrac
                     var railY = oy + fh - railH
-                    ctx.fillStyle = root.neonRail[railIdx]
-                    ctx.fillRect(ox + 2 * k, railY, 2.5 * k, railH)
-                    ctx.fillRect(ox + fw - 4.5 * k, railY, 2.5 * k, railH)
+                    var railPair = root.neonRail[railIdx]
+                    if (!root.reduceEffects) {
+                      ctx.fillStyle = railPair[0]
+                      ctx.fillRect(ox + 1 * k, railY, 6 * k, railH)
+                      ctx.fillRect(ox + fw - 7 * k, railY, 6 * k, railH)
+                    }
+                    ctx.fillStyle = railPair[1]
+                    ctx.fillRect(ox + 2 * k, railY, 2.4 * k, railH)
+                    ctx.fillRect(ox + fw - 4.4 * k, railY, 2.4 * k, railH)
                   }
 
                   var bricks = root.showTitle
                     ? (root.attractGame ? root.attractGame.bricks : [])
                     : (root.game ? root.game.bricks : root.brickView)
 
-                  // 3-Pass Neon Glass-Tube Bricks
+                  // 3-Pass Luminous Jewel-Glass Neon Bricks (6-band rainbow for Normal bricks)
                   for (var i = 0; i < bricks.length; i++) {
                     var b = bricks[i]
                     if (!b || !b.alive) continue
@@ -1738,98 +1836,118 @@ Item {
                     var by = oy + b.y * k
                     var bw = b.w * k
                     var bh = b.h * k
-                    var unbreakable = (b.type === 9 || b.type === 5)
+                    var bt = b.type || 1
+                    var unbreakable = (bt === 9 || bt === 5)
                     var lost = unbreakable ? 0 : Math.max(0, b.maxHp - b.hp)
-                    var alpha = unbreakable ? 1.0 : (lost === 0 ? 1.0 : (lost === 1 ? 0.80 : 0.62))
-                    var bIdx = b.type === 9 ? 6
-                             : (b.type === 6 ? 5
-                             : (b.type === 5 ? 4
-                             : (b.type === 4 ? 3
-                             : (b.type === 3 ? 2
-                             : (b.type === 2 ? 1 : 0)))))
-                    var br = Math.min(3.5 * k, bh * 0.28)
+                    var alpha = unbreakable ? 1.0 : (lost === 0 ? 1.0 : (lost === 1 ? 0.86 : 0.72))
+                    var br = Math.min(4 * k, bh * 0.34)
+
+                    var haloCol, fillCol, rimCol, specCol
+                    if (bt === 1) {
+                      var rowBand = Math.max(0, Math.round((b.y - Noid.BRICK_TOP) / (Noid.BRICK_H + Noid.BRICK_GAP))) % 6
+                      haloCol = root.neonNormHalo[rowBand]
+                      fillCol = root.neonNormFill[rowBand]
+                      rimCol = root.neonNormRim[rowBand]
+                      specCol = root.neonNormSpec[rowBand]
+                    } else {
+                      haloCol = root.neonHalo[bt]
+                      fillCol = root.neonGlass[bt]
+                      rimCol = root.neonCore[bt]
+                      specCol = root.neonSpec[bt]
+                    }
 
                     ctx.save()
                     ctx.globalAlpha = alpha
 
-                    // Pass 1: outer neon halo
-                    if (!root.reduceEffects) {
-                      root.neonRoundRectPath(ctx, bx - 1.5 * k, by - 1.5 * k, bw + 3 * k, bh + 3 * k, br + 1 * k)
-                      ctx.fillStyle = root.neonHalo[bIdx]
+                    // Pass 1: soft outer neon bloom halo (skip on Steel & reduceEffects)
+                    if (!root.reduceEffects && bt !== 9) {
+                      root.neonRoundRectPath(ctx, bx - 2 * k, by - 2 * k, bw + 4 * k, bh + 4 * k, br + 1.5 * k)
+                      ctx.fillStyle = haloCol
                       ctx.fill()
                     }
 
-                    // Pass 2: dark glass body + crisp neon rim
+                    // Pass 2: saturated jewel-glass interior + crisp glowing rim
                     root.neonRoundRectPath(ctx, bx + 0.5, by + 0.5, bw - 1, bh - 1, br)
-                    ctx.fillStyle = root.neonGlass[bIdx]
+                    ctx.fillStyle = fillCol
                     ctx.fill()
-                    ctx.strokeStyle = root.neonCore[bIdx]
-                    ctx.lineWidth = Math.max(1.2, 1.4 * k)
+                    ctx.strokeStyle = rimCol
+                    ctx.lineWidth = Math.max(1.3, 1.5 * k)
                     ctx.stroke()
 
-                    // Pass 3: top-edge inner specular highlight
-                    ctx.fillStyle = root.neonSpec[bIdx]
-                    ctx.fillRect(bx + 3 * k, by + 2 * k, Math.max(2, bw - 6 * k), Math.max(1.5, 2 * k))
+                    // Pass 3: glossy top glass highlight band (top 30%) + specular glint
+                    if (bt !== 9) {
+                      root.neonRoundRectPath(ctx, bx + 2 * k, by + 1.5 * k, Math.max(2, bw - 4 * k), Math.max(2.5, bh * 0.30), Math.max(1, br * 0.6))
+                      ctx.fillStyle = root.neonMisc.white34
+                      ctx.fill()
+                      ctx.fillStyle = specCol
+                      ctx.fillRect(bx + 3.5 * k, by + 1.5 * k, Math.max(2, bw - 7 * k), Math.max(1, 1.2 * k))
+                    }
 
-                    if (b.type === 2) {
-                      ctx.strokeStyle = root.neonMid[1]
-                      ctx.lineWidth = 1
+                    // Distinct colorblind-safe internal geometry for Special bricks
+                    if (bt === 2) {
+                      // Tough (2-hit): ultraviolet double-bezel frame
+                      ctx.strokeStyle = root.neonSpec[2]
+                      ctx.lineWidth = 1.1
                       ctx.strokeRect(bx + 3 * k, by + 3 * k, Math.max(1, bw - 6 * k), Math.max(1, bh - 6 * k))
-                    } else if (b.type === 3) {
+                    } else if (bt === 3) {
+                      // Armored (3-hit): 4 corner rivets + 3 diagonal armor bars
                       var dot = Math.max(2, 2.4 * k)
-                      ctx.fillStyle = root.neonCore[2]
+                      ctx.fillStyle = root.neonSpec[3]
                       ctx.fillRect(bx + 2.5 * k, by + 2.5 * k, dot, dot)
                       ctx.fillRect(bx + bw - 2.5 * k - dot, by + 2.5 * k, dot, dot)
                       ctx.fillRect(bx + 2.5 * k, by + bh - 2.5 * k - dot, dot, dot)
                       ctx.fillRect(bx + bw - 2.5 * k - dot, by + bh - 2.5 * k - dot, dot, dot)
-                      ctx.strokeStyle = root.neonMid[2]
-                      ctx.lineWidth = Math.max(1, 1.4 * k)
+                      ctx.strokeStyle = root.neonSpec[3]
+                      ctx.lineWidth = Math.max(1.1, 1.4 * k)
                       ctx.beginPath()
-                      ctx.moveTo(bx + bw * 0.30, by + bh * 0.78)
-                      ctx.lineTo(bx + bw * 0.42, by + bh * 0.22)
-                      ctx.moveTo(bx + bw * 0.58, by + bh * 0.78)
-                      ctx.lineTo(bx + bw * 0.70, by + bh * 0.22)
+                      ctx.moveTo(bx + bw * 0.26, by + bh - 2.5 * k); ctx.lineTo(bx + bw * 0.36, by + 2.5 * k)
+                      ctx.moveTo(bx + bw * 0.46, by + bh - 2.5 * k); ctx.lineTo(bx + bw * 0.56, by + 2.5 * k)
+                      ctx.moveTo(bx + bw * 0.66, by + bh - 2.5 * k); ctx.lineTo(bx + bw * 0.76, by + 2.5 * k)
                       ctx.stroke()
-                    } else if (b.type === 4) {
-                      // Fuse: hazard diamond
-                      ctx.strokeStyle = root.neonMisc[1]
-                      ctx.lineWidth = Math.max(1, 1.4 * k)
+                    } else if (bt === 4) {
+                      // Fuse (explosive): pulsing hazard diamond + bright core dot
+                      ctx.strokeStyle = root.neonMisc.fuseDia
+                      ctx.lineWidth = Math.max(1.2, 1.5 * k)
                       ctx.beginPath()
-                      ctx.moveTo(bx + bw * 0.5, by + 2.5 * k)
-                      ctx.lineTo(bx + bw * 0.5 + 5 * k, by + bh * 0.5)
-                      ctx.lineTo(bx + bw * 0.5, by + bh - 2.5 * k)
-                      ctx.lineTo(bx + bw * 0.5 - 5 * k, by + bh * 0.5)
+                      ctx.moveTo(bx + bw * 0.5, by + 2 * k)
+                      ctx.lineTo(bx + bw - 6 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + bw * 0.5, by + bh - 2 * k)
+                      ctx.lineTo(bx + 6 * k, by + bh * 0.5)
                       ctx.closePath()
                       ctx.stroke()
-                    } else if (b.type === 5) {
-                      // Prism: diamond chevron bumper
-                      ctx.strokeStyle = root.neonMisc[2]
-                      ctx.lineWidth = Math.max(1, 1.4 * k)
+                      ctx.fillStyle = root.neonMisc.white95
                       ctx.beginPath()
-                      ctx.moveTo(bx + 4 * k, by + bh * 0.5)
-                      ctx.lineTo(bx + bw * 0.5, by + 2.5 * k)
-                      ctx.lineTo(bx + bw - 4 * k, by + bh * 0.5)
-                      ctx.lineTo(bx + bw * 0.5, by + bh - 2.5 * k)
+                      ctx.arc(bx + bw * 0.5, by + bh * 0.5, Math.max(1.5, 2 * k), 0, Math.PI * 2)
+                      ctx.fill()
+                    } else if (bt === 5) {
+                      // Prism (bumper): faceted neon-lime holographic diamond
+                      ctx.strokeStyle = root.neonSpec[5]
+                      ctx.lineWidth = Math.max(1.2, 1.4 * k)
+                      ctx.beginPath()
+                      ctx.moveTo(bx + bw * 0.5, by + 2.2 * k)
+                      ctx.lineTo(bx + bw - 4.5 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + bw * 0.5, by + bh - 2.2 * k)
+                      ctx.lineTo(bx + 4.5 * k, by + bh * 0.5)
                       ctx.closePath()
                       ctx.stroke()
-                    } else if (b.type === 6) {
-                      // Slider: dual-arrow rail bar
-                      ctx.strokeStyle = root.neonCore[5]
-                      ctx.lineWidth = Math.max(1, 1.4 * k)
+                    } else if (bt === 6) {
+                      // Slider (patrol): electric gold opposing chevron arrows + rail bar
+                      ctx.strokeStyle = root.neonSpec[6]
+                      ctx.lineWidth = Math.max(1.1, 1.4 * k)
                       ctx.beginPath()
                       ctx.moveTo(bx + 5 * k, by + bh * 0.5)
                       ctx.lineTo(bx + bw - 5 * k, by + bh * 0.5)
-                      ctx.moveTo(bx + 8 * k, by + 3 * k)
-                      ctx.lineTo(bx + 4 * k, by + bh * 0.5)
-                      ctx.lineTo(bx + 8 * k, by + bh - 3 * k)
-                      ctx.moveTo(bx + bw - 8 * k, by + 3 * k)
-                      ctx.lineTo(bx + bw - 4 * k, by + bh * 0.5)
-                      ctx.lineTo(bx + bw - 8 * k, by + bh - 3 * k)
+                      ctx.moveTo(bx + 8.5 * k, by + 3 * k)
+                      ctx.lineTo(bx + 4.5 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + 8.5 * k, by + bh - 3 * k)
+                      ctx.moveTo(bx + bw - 8.5 * k, by + 3 * k)
+                      ctx.lineTo(bx + bw - 4.5 * k, by + bh * 0.5)
+                      ctx.lineTo(bx + bw - 8.5 * k, by + bh - 3 * k)
                       ctx.stroke()
-                    } else if (b.type === 9) {
-                      // Steel: riveted X
-                      ctx.strokeStyle = root.neonMisc[3]
-                      ctx.lineWidth = Math.max(1, 1.4 * k)
+                    } else if (bt === 9) {
+                      // Steel (unbreakable): brushed cyber-titanium riveted X
+                      ctx.strokeStyle = root.neonMisc.steelX
+                      ctx.lineWidth = Math.max(1.2, 1.5 * k)
                       ctx.beginPath()
                       ctx.moveTo(bx + 4 * k, by + 3 * k)
                       ctx.lineTo(bx + bw - 4 * k, by + bh - 3 * k)
@@ -1838,45 +1956,48 @@ Item {
                       ctx.stroke()
                     }
 
+                    // Glowing white fracture cracks on damaged Tough/Armored bricks
                     if (lost > 0) {
-                      ctx.strokeStyle = root.neonMisc[0]
-                      ctx.lineWidth = Math.max(1, 1.5 * k)
+                      ctx.strokeStyle = root.neonMisc.crackGlow
+                      ctx.lineWidth = Math.max(1.2, 1.6 * k)
                       ctx.beginPath()
                       for (var cr = 0; cr < lost; cr++) {
-                        var cx0 = bx + bw * (0.35 + cr * 0.28)
-                        ctx.moveTo(cx0 - 3 * k, by + 2 * k)
-                        ctx.lineTo(cx0 + 3 * k, by + bh - 2 * k)
+                        var cx0 = bx + bw * (0.34 + cr * 0.30)
+                        ctx.moveTo(cx0 - 3 * k, by + 1.5 * k)
+                        ctx.lineTo(cx0 + 1 * k, by + bh * 0.5)
+                        ctx.lineTo(cx0 + 3.5 * k, by + bh - 1.5 * k)
                       }
                       ctx.stroke()
                     }
+
                     ctx.restore()
                   }
 
                   if (!root.showTitle && root.game) {
-                    // Electric Floor Shield barrier
+                    // 3-Pass Glowing Floor Shield line
                     if (root.shieldActive) {
                       var sy = oy + Noid.SHIELD_Y * k
-                      ctx.strokeStyle = root.neonHalo[0]
-                      ctx.lineWidth = 6 * k
+                      ctx.strokeStyle = root.neonMisc.shieldHalo
+                      ctx.lineWidth = 7 * k
                       ctx.beginPath()
                       ctx.moveTo(ox, sy)
                       ctx.lineTo(ox + fw, sy)
                       ctx.stroke()
-                      ctx.strokeStyle = root.neonCore[0]
-                      ctx.lineWidth = 2.4 * k
+                      ctx.strokeStyle = root.neonMisc.shieldMid
+                      ctx.lineWidth = 3 * k
                       ctx.beginPath()
                       ctx.moveTo(ox, sy)
                       ctx.lineTo(ox + fw, sy)
                       ctx.stroke()
-                      ctx.strokeStyle = root.neonMisc[0]
-                      ctx.lineWidth = 1.2 * k
+                      ctx.strokeStyle = root.neonMisc.shieldCore
+                      ctx.lineWidth = 1.4 * k
                       ctx.beginPath()
                       ctx.moveTo(ox, sy)
                       ctx.lineTo(ox + fw, sy)
                       ctx.stroke()
                     }
 
-                    // Falling neon pill capsules
+                    // Falling vivid neon pill capsules
                     var caps = root.game.capsules || []
                     ctx.textAlign = "center"
                     ctx.textBaseline = "middle"
@@ -1887,21 +2008,21 @@ Item {
                       var ch = Noid.CAPSULE_H * k
                       var cx = ox + cap.x * k - cw / 2
                       var cy = oy + cap.y * k - ch / 2
-                      var capIdx = cap.kind === "L" ? 1
-                                 : (cap.kind === "M" ? 2
-                                 : (cap.kind === "C" ? 3
-                                 : (cap.kind === "S" ? 4
-                                 : (cap.kind === "F" ? 5
-                                 : (cap.kind === "+" ? 6 : 0)))))
+                      var cc = root.capColors[cap.kind] || root.capColors.W
+                      if (!root.reduceEffects) {
+                        root.neonRoundRectPath(ctx, cx - 2 * k, cy - 2 * k, cw + 4 * k, ch + 4 * k, ch * 0.6)
+                        ctx.fillStyle = cc.halo
+                        ctx.fill()
+                      }
                       root.neonRoundRectPath(ctx, cx, cy, cw, ch, ch * 0.48)
-                      ctx.fillStyle = root.neonMisc[4]
+                      ctx.fillStyle = cc.core
                       ctx.fill()
-                      ctx.strokeStyle = root.capColors[capIdx]
+                      ctx.strokeStyle = cc.rim
                       ctx.lineWidth = 1.6
                       ctx.stroke()
-                      ctx.fillStyle = root.neonSpec[0]
-                      ctx.fillRect(cx + ch * 0.35, cy + 2, Math.max(2, cw - ch * 0.7), Math.max(1.5, 2 * k))
-                      ctx.fillStyle = root.neonMisc[0]
+                      ctx.fillStyle = root.neonMisc.white34
+                      ctx.fillRect(cx + ch * 0.35, cy + 1.5, Math.max(2, cw - ch * 0.7), Math.max(1.5, 2 * k))
+                      ctx.fillStyle = root.neonMisc.white95
                       ctx.fillText(cap.kind, cx + cw / 2, cy + ch / 2 + 0.5)
                     }
 
@@ -1913,23 +2034,24 @@ Item {
                       var bly = oy + bolt.y * k
                       var blw = Noid.BOLT_W * k
                       var blh = Noid.BOLT_H * k
-                      ctx.fillStyle = root.neonMisc[5]
-                      ctx.fillRect(blx - 2 * k, bly - 1 * k, blw + 4 * k, blh + 2 * k)
-                      ctx.fillStyle = root.neonMisc[6]
+                      ctx.fillStyle = root.neonMisc.boltHalo
+                      ctx.fillRect(blx - 2.5 * k, bly - 1.5 * k, blw + 5 * k, blh + 3 * k)
+                      ctx.fillStyle = root.neonMisc.boltMid
                       ctx.fillRect(blx, bly, blw, blh)
-                      ctx.fillStyle = root.neonMisc[0]
+                      ctx.fillStyle = root.neonMisc.white95
                       ctx.fillRect(blx + blw * 0.28, bly, Math.max(1, blw * 0.44), blh)
                     }
 
-                    // 8-Slot Expanding Shockwave Rings
+                    // 8-Slot Expanding Neon Shockwave Rings
                     for (var ri = 0; ri < root.ringLife.length; ri++) {
                       if (root.ringLife[ri] > 0) {
                         var rt = root.ringLife[ri] / root.ringMax[ri]
-                        var rRad = Math.max(2, (1 - rt) * root.ringMaxR[ri] * k)
+                        var rRad = Math.max(2, (root.ringR0[ri] + (1 - rt) * (root.ringR1[ri] - root.ringR0[ri])) * k)
+                        var rCol = root.neonShock[root.ringKind[ri]] || "#00E5FF"
                         ctx.save()
-                        ctx.globalAlpha = rt * 0.78
-                        ctx.strokeStyle = root.neonShock[root.ringColIdx[ri]]
-                        ctx.lineWidth = Math.max(1.2, (1.5 + rt * 2.5) * k)
+                        ctx.globalAlpha = rt * 0.85
+                        ctx.strokeStyle = rCol
+                        ctx.lineWidth = Math.max(1.4, (1.6 + rt * 2.8) * k)
                         ctx.beginPath()
                         ctx.arc(ox + root.ringX[ri] * k, oy + root.ringY[ri] * k, rRad, 0, Math.PI * 2)
                         ctx.stroke()
@@ -1937,74 +2059,83 @@ Item {
                       }
                     }
 
-                    // Tapered Neon Comet Trail (ring buffer, zero GC churn)
+                    // Prismatic Comet Trail (white -> cyan -> violet -> hot magenta, 0 per-frame allocs)
                     var gballs = root.game.balls || []
                     var trailMax = root.reduceEffects ? 3 : root.trailSlots
                     for (var ti = 0; ti < trailMax; ti++) {
                       var tIdx = (root.trailHead - 1 - ti + root.trailSlots) % root.trailSlots
-                      var tAlpha = (1 - ti / trailMax) * 0.34
-                      for (var tbi = 0; tbi < gballs.length; tbi++) {
-                        var tSlot = tbi * root.trailSlots + tIdx
-                        if (root.trailA[tSlot] > 0) {
-                          ctx.save()
-                          ctx.globalAlpha = tAlpha
-                          ctx.fillStyle = root.neonTrail[ti < 4 ? 0 : 1]
+                      var frac = 1.0 - (ti / trailMax)
+                      var tCols = root.neonTrail[ti < 8 ? ti : 7]
+                      for (var bi = 0; bi < 3; bi++) {
+                        var slot = bi * root.trailSlots + tIdx
+                        if (root.trailA[slot] > 0) {
+                          var tx = ox + root.trailX[slot] * k
+                          var ty = oy + root.trailY[slot] * k
+                          var tr = Math.max(1.5, Noid.BALL_R * k * (0.28 + 0.68 * frac))
+                          if (!root.reduceEffects) {
+                            ctx.fillStyle = tCols[0]
+                            ctx.beginPath()
+                            ctx.arc(tx, ty, tr * 1.65, 0, Math.PI * 2)
+                            ctx.fill()
+                          }
+                          ctx.fillStyle = tCols[1]
                           ctx.beginPath()
-                          ctx.arc(ox + root.trailX[tSlot] * k, oy + root.trailY[tSlot] * k, Math.max(1.8, (Noid.BALL_R - ti * 0.45) * k), 0, Math.PI * 2)
+                          ctx.arc(tx, ty, tr, 0, Math.PI * 2)
                           ctx.fill()
-                          ctx.restore()
                         }
                       }
                     }
 
-                    // Extra balls (g.balls[1..]) for multiball — 3-layer plasma orb
-                    for (var gi = 1; gi < gballs.length; gi++) {
-                      var gb = gballs[gi]
-                      var gbx = ox + gb.x * k
-                      var gby = oy + gb.y * k
-                      var gbr = Math.max(5, Noid.BALL_R * k)
-                      ctx.fillStyle = root.neonHalo[0]
+                    // Extra balls (multiball index 1+) — Prismatic magenta/cyan/white plasma orbs
+                    for (var ebi = 1; ebi < gballs.length; ebi++) {
+                      var eb = gballs[ebi]
+                      var ebx = ox + eb.x * k
+                      var eby = oy + eb.y * k
+                      var ebr = Math.max(5, Noid.BALL_R * k)
+                      if (!root.reduceEffects) {
+                        ctx.fillStyle = root.neonMisc.ballOuter
+                        ctx.beginPath()
+                        ctx.arc(ebx, eby, ebr * 2.1, 0, Math.PI * 2)
+                        ctx.fill()
+                      }
+                      ctx.fillStyle = root.neonMisc.ballMid
                       ctx.beginPath()
-                      ctx.arc(gbx, gby, gbr * 1.65, 0, Math.PI * 2)
+                      ctx.arc(ebx, eby, ebr * 1.35, 0, Math.PI * 2)
                       ctx.fill()
-                      ctx.fillStyle = root.neonCore[0]
+                      ctx.fillStyle = root.neonMisc.ballInner
                       ctx.beginPath()
-                      ctx.arc(gbx, gby, gbr * 1.15, 0, Math.PI * 2)
-                      ctx.fill()
-                      ctx.fillStyle = root.neonMisc[0]
-                      ctx.beginPath()
-                      ctx.arc(gbx, gby, gbr * 0.72, 0, Math.PI * 2)
+                      ctx.arc(ebx, eby, ebr * 0.80, 0, Math.PI * 2)
                       ctx.fill()
                     }
 
-                    // 192-particle pooled sparks & diamond/streak shards
-                    for (var pi = 0; pi < root.px.length; pi++) {
+                    // 192-slot row-matched neon diamond & velocity-streak sparks
+                    for (var pi = 0; pi < root.plife.length; pi++) {
                       if (root.plife[pi] > 0) {
-                        var pa = root.plife[pi] / root.pmax[pi]
-                        var ps = root.psize[pi] * k
+                        var pf = root.plife[pi] / root.pmax[pi]
                         var ppx = ox + root.px[pi] * k
                         var ppy = oy + root.py[pi] * k
-                        var sh = root.pshape[pi]
+                        var ps = Math.max(2, root.psize[pi] * k * (0.45 + 0.55 * pf))
+                        var pCol = root.pColors[root.pcolIdx[pi]] || "#00E5FF"
                         ctx.save()
-                        ctx.globalAlpha = pa
-                        if (sh === 1) {
-                          ctx.strokeStyle = root.pColors[root.pcolIdx[pi]]
-                          ctx.lineWidth = Math.max(1.2, ps * 0.55)
+                        ctx.globalAlpha = Math.min(1.0, pf * 1.2)
+                        if (root.pshape[pi] === 1) {
+                          ctx.strokeStyle = pCol
+                          ctx.lineWidth = Math.max(1.4, 2.0 * k)
                           ctx.beginPath()
                           ctx.moveTo(ppx, ppy)
-                          ctx.lineTo(ppx - root.pvx[pi] * 0.03 * k, ppy - root.pvy[pi] * 0.03 * k)
+                          ctx.lineTo(ppx - root.pvx[pi] * 0.024 * k, ppy - root.pvy[pi] * 0.024 * k)
                           ctx.stroke()
-                        } else if (sh === 2) {
-                          ctx.fillStyle = root.pColors[root.pcolIdx[pi]]
+                        } else if (root.pshape[pi] === 2) {
+                          ctx.fillStyle = pCol
                           ctx.beginPath()
-                          ctx.moveTo(ppx, ppy - ps * 0.75)
-                          ctx.lineTo(ppx + ps * 0.75, ppy)
-                          ctx.lineTo(ppx, ppy + ps * 0.75)
-                          ctx.lineTo(ppx - ps * 0.75, ppy)
+                          ctx.moveTo(ppx, ppy - ps * 0.85)
+                          ctx.lineTo(ppx + ps * 0.85, ppy)
+                          ctx.lineTo(ppx, ppy + ps * 0.85)
+                          ctx.lineTo(ppx - ps * 0.85, ppy)
                           ctx.closePath()
                           ctx.fill()
                         } else {
-                          ctx.fillStyle = root.pColors[root.pcolIdx[pi]]
+                          ctx.fillStyle = pCol
                           ctx.fillRect(ppx - ps / 2, ppy - ps / 2, ps, ps)
                         }
                         ctx.restore()
@@ -2014,17 +2145,17 @@ Item {
                     // 24-slot stroked floating score & combo popups
                     ctx.textAlign = "center"
                     ctx.textBaseline = "middle"
-                    ctx.font = "bold " + Math.max(10, Math.round(11 * k)) + "px " + (root.fontFamily || "sans-serif")
-                    ctx.lineWidth = 2.5
+                    ctx.font = "bold " + Math.max(10, Math.round(11.5 * k)) + "px " + (root.fontFamily || "sans-serif")
+                    ctx.lineWidth = 3
                     for (var ppi = 0; ppi < root.popLife.length; ppi++) {
                       if (root.popLife[ppi] > 0) {
                         ctx.save()
                         ctx.globalAlpha = root.popLife[ppi] / root.popMax[ppi]
                         var popSx = ox + root.popX[ppi] * k
                         var popSy = oy + root.popY[ppi] * k
-                        ctx.strokeStyle = root.neonMisc[4]
+                        ctx.strokeStyle = root.neonMisc.popupStroke
                         ctx.strokeText(root.popText[ppi], popSx, popSy)
-                        ctx.fillStyle = root.pColors[root.popColIdx[ppi]]
+                        ctx.fillStyle = root.pColors[root.popColIdx[ppi]] || "#FFFFFF"
                         ctx.fillText(root.popText[ppi], popSx, popSy)
                         ctx.restore()
                       }
@@ -2034,64 +2165,67 @@ Item {
                   // Dotted holographic launch aim line in ready mode or when ball caught
                   var anyCaught = false
                   if (root.game && root.game.balls) {
-                    for (var bi = 0; bi < root.game.balls.length; bi++) {
-                      if (root.game.balls[bi].caught) { anyCaught = true; break }
+                    for (var bi2 = 0; bi2 < root.game.balls.length; bi2++) {
+                      if (root.game.balls[bi2].caught) { anyCaught = true; break }
                     }
                   }
                   if (!root.showTitle && (root.mode === "ready" || anyCaught)) {
-                    var ax = ox + root.paddleX * k
-                    var ay = oy + Noid.BALL_HELD_Y * k
+                    var ax = ox + root.ballX * k
+                    var ay = oy + root.ballY * k
                     var dx = Math.sin(root.aimAngle)
                     var dy = -Math.cos(root.aimAngle)
-                    for (var d = 1; d <= 9; d++) {
+                    for (var d = 1; d <= 10; d++) {
                       var dist = d * 10 * k
                       var px = ax + dx * dist
                       var py = ay + dy * dist
-                      var rad = Math.max(1.5, (3.2 - d * 0.2) * k)
-                      ctx.fillStyle = root.neonHalo[0]
+                      var rad = Math.max(1.5, (2.6 - d * 0.14) * k)
+                      ctx.fillStyle = root.neonMisc.aimHalo
                       ctx.beginPath()
-                      ctx.arc(px, py, rad * 1.6, 0, Math.PI * 2)
+                      ctx.arc(px, py, rad * 2.0, 0, Math.PI * 2)
                       ctx.fill()
-                      ctx.fillStyle = root.neonCore[0]
+                      ctx.fillStyle = (d % 2 === 0) ? "#FF2E97" : root.neonMisc.aimCyan
                       ctx.beginPath()
                       ctx.arc(px, py, rad, 0, Math.PI * 2)
                       ctx.fill()
                     }
                   }
 
-                  // Attract-mode demo paddle & ball when title screen is active
+                  // Attract-mode holographic demo paddle & prismatic ball behind title screen
                   if (root.showTitle && root.attractGame) {
                     var ag = root.attractGame
                     var apw = Noid.PADDLE_W * k
                     var aph = Noid.PADDLE_H * k
                     var apx = ox + ag.paddleX * k - apw / 2
                     var apy = oy + Noid.PADDLE_Y * k
-                    ctx.fillStyle = root.neonHalo[0]
+                    ctx.fillStyle = "rgba(181,76,255,0.24)"
                     root.neonRoundRectPath(ctx, apx - 4 * k, apy - 3 * k, apw + 8 * k, aph + 6 * k, aph * 0.5)
                     ctx.fill()
-                    ctx.fillStyle = root.neonMisc[4]
-                    root.neonRoundRectPath(ctx, apx, apy, apw, aph, aph * 0.45)
+                    ctx.fillStyle = "#1D1446"
+                    root.neonRoundRectPath(ctx, apx, apy, apw, aph, aph * 0.48)
                     ctx.fill()
-                    ctx.strokeStyle = root.neonCore[0]
-                    ctx.lineWidth = 1.5
+                    ctx.strokeStyle = "#00E5FF"
+                    ctx.lineWidth = 1.6
                     ctx.stroke()
-                    ctx.fillStyle = root.neonCore[0]
-                    ctx.fillRect(apx + 4 * k, apy + 2 * k, Math.max(4, apw - 8 * k), Math.max(1.5, 2 * k))
+                    ctx.fillStyle = "#FF2E97"
+                    ctx.fillRect(apx + 2 * k, apy + 2 * k, 5 * k, aph - 4 * k)
+                    ctx.fillRect(apx + apw - 7 * k, apy + 2 * k, 5 * k, aph - 4 * k)
+                    ctx.fillStyle = "rgba(255,255,255,0.75)"
+                    ctx.fillRect(apx + 8 * k, apy + 2 * k, Math.max(4, apw - 16 * k), Math.max(1.5, 2 * k))
 
                     var abx = ox + ag.ballX * k
                     var aby = oy + ag.ballY * k
                     var abr = Math.max(5, Noid.BALL_R * k)
-                    ctx.fillStyle = root.neonHalo[0]
+                    ctx.fillStyle = root.neonMisc.ballOuter
                     ctx.beginPath()
-                    ctx.arc(abx, aby, abr * 1.7, 0, Math.PI * 2)
+                    ctx.arc(abx, aby, abr * 2.0, 0, Math.PI * 2)
                     ctx.fill()
-                    ctx.fillStyle = root.neonCore[0]
+                    ctx.fillStyle = root.neonMisc.ballMid
                     ctx.beginPath()
-                    ctx.arc(abx, aby, abr * 1.15, 0, Math.PI * 2)
+                    ctx.arc(abx, aby, abr * 1.25, 0, Math.PI * 2)
                     ctx.fill()
-                    ctx.fillStyle = root.neonMisc[0]
+                    ctx.fillStyle = root.neonMisc.ballInner
                     ctx.beginPath()
-                    ctx.arc(abx, aby, abr * 0.72, 0, Math.PI * 2)
+                    ctx.arc(abx, aby, abr * 0.78, 0, Math.PI * 2)
                     ctx.fill()
                   }
                 }
@@ -2130,7 +2264,7 @@ Item {
                 }
               }
 
-              // Cyber-neon paddle + titanium hull + wing-caps + sweet-spot markers + laser emitters
+              // Holographic Multi-Color Plasma Paddle (z: 20)
               Item {
                 id: paddleItem
                 objectName: "paddle"
@@ -2141,96 +2275,148 @@ Item {
                 x: fieldItem.ox + root.paddleX * fieldItem.k - width / 2
                 y: fieldItem.oy + (Noid.PADDLE_Y + root.paddleRecoil) * fieldItem.k
 
-                readonly property string hullAccent: root.laserActive ? "#FF2A55"
-                  : (root.catchActive ? root.neon.magenta
-                  : (root.slowActive ? root.neon.amber : root.neon.cyan))
+                readonly property string hullAccent: root.laserActive ? "#FF1E6E"
+                  : (root.catchActive ? root.neon.emerald
+                  : (root.slowActive ? root.neon.amber
+                  : (root.wideActive ? root.neon.gold : root.neon.cyan)))
 
+                // Outer holographic bloom aura
                 Rectangle {
                   visible: !root.reduceEffects
                   anchors.centerIn: parent
-                  width: parent.width + 14 * fieldItem.k
-                  height: parent.height + 12 * fieldItem.k
+                  width: parent.width + 18 * fieldItem.k
+                  height: parent.height + 14 * fieldItem.k
                   radius: height / 2
                   antialiasing: true
-                  color: paddleItem.hullAccent
-                  opacity: 0.16
+                  color: root.laserActive ? "#FF1E6E" : (root.catchActive ? "#00FFA3" : "#B54CFF")
+                  opacity: 0.22 + root.paddleGlowPulse * 0.25
                 }
+                // Inner tight glow ring
                 Rectangle {
                   anchors.centerIn: parent
-                  width: parent.width + 6 * fieldItem.k
-                  height: parent.height + 5 * fieldItem.k
+                  width: parent.width + 7 * fieldItem.k
+                  height: parent.height + 6 * fieldItem.k
                   radius: height / 2
                   antialiasing: true
                   color: paddleItem.hullAccent
-                  opacity: 0.30 + root.paddleGlowPulse * 0.35
+                  opacity: 0.34 + root.paddleGlowPulse * 0.35
                 }
+                // Sleek dark obsidian outer capsule shell
                 Rectangle {
                   anchors.fill: parent
                   radius: height / 2
                   antialiasing: true
-                  color: "#111A36"
+                  color: "#110E2A"
                   border.width: 1.5
                   border.color: paddleItem.hullAccent
                 }
-                // Top specular highlight
+                // Holographic multi-color energy rail (#00E5FF / #7C3AED / #FF2E97)
+                Rectangle {
+                  anchors.fill: parent
+                  anchors.margins: 2
+                  radius: height / 2
+                  antialiasing: true
+                  color: "#7C3AED"
+                  clip: true
+                  Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: parent.width * 0.36
+                    radius: height / 2
+                    color: "#00E5FF"
+                  }
+                  Rectangle {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: parent.width * 0.36
+                    radius: height / 2
+                    color: "#FF2E97"
+                  }
+                  Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.44
+                    height: parent.height
+                    radius: height / 2
+                    color: "#9D4EDD"
+                    opacity: 0.85
+                  }
+                }
+                // Glossy white top glass edge highlight
                 Rectangle {
                   anchors.top: parent.top
                   anchors.topMargin: 2
                   anchors.horizontalCenter: parent.horizontalCenter
-                  width: Math.max(8, parent.width - 12 * fieldItem.k)
+                  width: Math.max(8, parent.width - 14 * fieldItem.k)
                   height: Math.max(2, parent.height * 0.28)
                   radius: height / 2
                   antialiasing: true
-                  color: "#BFFFFF"
-                  opacity: 0.65
+                  color: "#FFFFFF"
+                  opacity: 0.82
                 }
-                // Glowing neon wing-caps
+                // Glowing hot-magenta thruster end-caps
                 Rectangle {
                   anchors.left: parent.left
                   anchors.verticalCenter: parent.verticalCenter
-                  width: Math.max(4, 6 * fieldItem.k)
+                  width: Math.max(5, 7 * fieldItem.k)
                   height: parent.height
                   radius: height / 2
                   antialiasing: true
-                  color: paddleItem.hullAccent
+                  color: "#FF2E97"
+                  border.width: 1
+                  border.color: "#FFB8DC"
                 }
                 Rectangle {
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
-                  width: Math.max(4, 6 * fieldItem.k)
+                  width: Math.max(5, 7 * fieldItem.k)
                   height: parent.height
                   radius: height / 2
                   antialiasing: true
-                  color: paddleItem.hullAccent
+                  color: "#FF2E97"
+                  border.width: 1
+                  border.color: "#FFB8DC"
                 }
-                // Sweet-spot tick markers (±35%..±55% from center)
+                // Sweet-spot tick indicators (gold/white)
                 Rectangle {
-                  width: parent.width * 0.10
-                  height: Math.max(2, parent.height * 0.45)
+                  width: parent.width * 0.09
+                  height: Math.max(2, parent.height * 0.42)
                   radius: 1
                   antialiasing: true
-                  color: "#FFFFFF"
-                  opacity: 0.85
+                  color: "#FFF5B8"
+                  opacity: 0.92
                   anchors.verticalCenter: parent.verticalCenter
-                  x: parent.width * 0.225
+                  x: parent.width * 0.23
                 }
                 Rectangle {
-                  width: parent.width * 0.10
-                  height: Math.max(2, parent.height * 0.45)
+                  width: parent.width * 0.09
+                  height: Math.max(2, parent.height * 0.42)
                   radius: 1
                   antialiasing: true
-                  color: "#FFFFFF"
-                  opacity: 0.85
+                  color: "#FFF5B8"
+                  opacity: 0.92
                   anchors.verticalCenter: parent.verticalCenter
-                  x: parent.width * 0.675
+                  x: parent.width * 0.68
                 }
-                // Twin pulse laser emitters when Pulse active
+                // Emerald magnetic arc when Catch active
+                Rectangle {
+                  visible: root.catchActive
+                  anchors.bottom: parent.top
+                  anchors.bottomMargin: 1
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: parent.width * 0.72
+                  height: 2.5
+                  radius: 1.5
+                  color: "#00FFA3"
+                }
+                // Twin hot-pink pulse laser barrels when Laser active
                 Rectangle {
                   visible: root.laserActive
                   width: Math.max(3, 4.5 * fieldItem.k)
                   height: Math.max(4, 6.5 * fieldItem.k)
-                  radius: 1
-                  color: "#FF2A55"
+                  radius: 1.5
+                  color: "#FF1E6E"
                   border.width: 1
                   border.color: "#FFFFFF"
                   anchors.bottom: parent.top
@@ -2240,8 +2426,8 @@ Item {
                   visible: root.laserActive
                   width: Math.max(3, 4.5 * fieldItem.k)
                   height: Math.max(4, 6.5 * fieldItem.k)
-                  radius: 1
-                  color: "#FF2A55"
+                  radius: 1.5
+                  color: "#FF1E6E"
                   border.width: 1
                   border.color: "#FFFFFF"
                   anchors.bottom: parent.top
@@ -2249,12 +2435,12 @@ Item {
                 }
               }
 
-              // Ball (z: 100, held binding directly on paddleItem) — 3-layer plasma orb
+              // Prismatic Comet Ball (z: 100, held binding directly on paddleItem)
               Item {
                 id: ballItem
                 objectName: "ball"
                 z: 100
-                visible: !root.showTitle && (root.mode === "ready" || root.mode === "play")
+                visible: !root.showTitle && root.mode !== "over"
                 width: Math.max(10, 12 * fieldItem.k)
                 height: width
                 x: root.mode === "ready"
@@ -2264,34 +2450,38 @@ Item {
                    ? paddleItem.y - height
                    : fieldItem.oy + root.ballY * fieldItem.k - height / 2
 
+                // Hot-magenta outer aura
                 Rectangle {
                   visible: !root.reduceEffects
                   anchors.centerIn: parent
-                  width: parent.width * 2.0
+                  width: parent.width * 2.2
                   height: width
                   radius: width / 2
                   antialiasing: true
-                  color: root.neon.cyan
-                  opacity: 0.18
+                  color: "#FF2E97"
+                  opacity: 0.24
                 }
+                // Electric-cyan inner ring
                 Rectangle {
                   anchors.centerIn: parent
-                  width: parent.width * 1.4
+                  width: parent.width * 1.45
                   height: width
                   radius: width / 2
                   antialiasing: true
-                  color: root.neon.cyan
-                  opacity: 0.45
+                  color: "#00E5FF"
+                  opacity: 0.62
                 }
+                // Crisp cyan rim
                 Rectangle {
                   anchors.fill: parent
                   radius: width / 2
                   antialiasing: true
-                  color: root.neon.cyan
+                  color: "#00E5FF"
                 }
+                // Pure white plasma core
                 Rectangle {
                   anchors.centerIn: parent
-                  width: parent.width * 0.72
+                  width: parent.width * 0.76
                   height: width
                   radius: width / 2
                   antialiasing: true
@@ -2306,14 +2496,25 @@ Item {
               z: 200
               visible: !root.showTitle && root.mode === "ready" && !root.paused
               anchors.horizontalCenter: parent.horizontalCenter
-              y: paddleItem.y - Style.space(74)
-              width: Math.max(roundBannerCol.implicitWidth + 28, 220)
-              height: roundBannerCol.implicitHeight + 14
-              radius: 10
+              y: paddleItem.y - Style.space(76)
+              width: Math.max(roundBannerCol.implicitWidth + 32, 230)
+              height: roundBannerCol.implicitHeight + 16
+              radius: 14
               antialiasing: true
-              color: "#D90A1024"
-              border.width: 1
-              border.color: "#8000F0FF"
+              color: "#E00A0A1C"
+              border.width: 1.5
+              border.color: "#B54CFF"
+              clip: true
+
+              Row {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 2
+                Rectangle { width: parent.width * 0.34; height: 2; color: "#00E5FF" }
+                Rectangle { width: parent.width * 0.32; height: 2; color: "#A855F7" }
+                Rectangle { width: parent.width * 0.34; height: 2; color: "#FF2E97" }
+              }
 
               Column {
                 id: roundBannerCol
@@ -2327,14 +2528,14 @@ Item {
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body + 2
                   font.bold: true
-                  font.letterSpacing: 1.2
+                  font.letterSpacing: 1.4
                 }
                 Text {
                   id: launchPromptText
                   anchors.horizontalCenter: parent.horizontalCenter
                   text: "click or Space to launch"
                   color: root.neon.text
-                  opacity: 0.9
+                  opacity: 0.92
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body
 
@@ -2348,41 +2549,70 @@ Item {
               }
             }
 
-            // TITLE / OPENING overlay — Cyber-Neon Obsidian Glass Card
+            // TITLE / OPENING overlay — Sleek Modern 2026 Frosted Cyber-Glass Card
             Rectangle {
               id: titleOverlay
               objectName: "titleOverlay"
               z: 200
               visible: root.showTitle
               anchors.centerIn: parent
-              width: Math.min(parent.width - Style.space(28), Style.space(428))
-              height: titleCol.implicitHeight + Style.space(34)
-              radius: 14
+              width: Math.min(parent.width - Style.space(26), Style.space(436))
+              height: titleCol.implicitHeight + Style.space(38)
+              radius: 18
               antialiasing: true
-              color: "#E8080D1F"
-              border.width: 1.5
-              border.color: "#8000F0FF"
+              color: "#DB0A0A1C"
+              border.width: 2
+              border.color: "#B54CFF"
 
-              // Outer neon halo frame
+              // Soft outer multi-color neon halo
               Rectangle {
                 anchors.fill: parent
-                anchors.margins: -3
-                radius: 17
+                anchors.margins: -4
+                radius: 22
                 color: "transparent"
-                border.width: 1.5
-                border.color: "#2A00F0FF"
+                border.width: 2
+                border.color: "#33B54CFF"
                 visible: !root.reduceEffects
               }
 
-              // Corner cyber ticks
-              Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.margins: 6; width: 12; height: 2; color: root.neon.cyan }
-              Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.margins: 6; width: 2; height: 12; color: root.neon.cyan }
-              Rectangle { anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 6; width: 12; height: 2; color: root.neon.magenta }
-              Rectangle { anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 6; width: 2; height: 12; color: root.neon.magenta }
-              Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.margins: 6; width: 12; height: 2; color: root.neon.magenta }
-              Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.margins: 6; width: 2; height: 12; color: root.neon.magenta }
-              Rectangle { anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.margins: 6; width: 12; height: 2; color: root.neon.cyan }
-              Rectangle { anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.margins: 6; width: 2; height: 12; color: root.neon.cyan }
+              // Frosted obsidian-glass interior sheen + tri-color neon edge highlights
+              Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: 16
+                antialiasing: true
+                color: "transparent"
+                clip: true
+
+                Row {
+                  anchors.top: parent.top
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  height: 2.5
+                  Rectangle { width: parent.width * 0.34; height: 2.5; color: "#00E5FF" }
+                  Rectangle { width: parent.width * 0.32; height: 2.5; color: "#A855F7" }
+                  Rectangle { width: parent.width * 0.34; height: 2.5; color: "#FF2E97" }
+                }
+                Row {
+                  anchors.bottom: parent.bottom
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  height: 2
+                  Rectangle { width: parent.width * 0.34; height: 2; color: "#FF2E97" }
+                  Rectangle { width: parent.width * 0.32; height: 2; color: "#A855F7" }
+                  Rectangle { width: parent.width * 0.34; height: 2; color: "#00E5FF" }
+                }
+                Rectangle {
+                  anchors.top: parent.top
+                  anchors.topMargin: 3
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: parent.width * 0.70
+                  height: 1
+                  radius: 1
+                  color: "#FFFFFF"
+                  opacity: 0.28
+                }
+              }
 
               MouseArea {
                 anchors.fill: parent
@@ -2392,76 +2622,91 @@ Item {
               Column {
                 id: titleCol
                 anchors.centerIn: parent
-                width: parent.width - Style.space(28)
+                width: parent.width - Style.space(30)
                 spacing: Style.spacing.sm
 
-                // Custom Canvas cyber-neon QUATTRONOID title banner
+                // Prismatic modern QUATTRONOID wordmark + cyan->violet->magenta laser underline
                 Canvas {
                   id: titleLogoCanvas
                   width: parent.width
-                  height: 46
+                  height: 54
                   onWidthChanged: requestPaint()
                   onPaint: {
                     var ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
                     ctx.textAlign = "center"
                     ctx.textBaseline = "middle"
-                    ctx.font = "bold 28px " + (root.fontFamily || "sans-serif")
+                    ctx.font = "900 30px " + (root.fontFamily || "sans-serif")
                     var cx = width / 2
-                    var cy = height / 2
+                    var cy = height / 2 - 4
 
-                    // Chromatic cyan/magenta neon stroke glow
-                    ctx.lineWidth = 6
-                    ctx.strokeStyle = "rgba(0, 240, 255, 0.24)"
-                    ctx.strokeText("QUATTRONOID", cx - 2, cy)
-                    ctx.strokeStyle = "rgba(255, 42, 157, 0.24)"
-                    ctx.strokeText("QUATTRONOID", cx + 2, cy)
-                    ctx.lineWidth = 1.5
-                    ctx.strokeStyle = "#00F0FF"
-                    ctx.strokeText("QUATTRONOID", cx, cy)
+                    // Prismatic cyan + violet + hot-magenta chromatic aura layers
+                    ctx.lineWidth = 7
+                    ctx.strokeStyle = "rgba(0, 229, 255, 0.30)"
+                    ctx.strokeText("QUATTRONOID", cx - 2.5, cy)
+                    ctx.strokeStyle = "rgba(255, 46, 151, 0.32)"
+                    ctx.strokeText("QUATTRONOID", cx + 2.5, cy)
+                    ctx.lineWidth = 3
+                    ctx.strokeStyle = "rgba(181, 76, 255, 0.55)"
+                    ctx.strokeText("QUATTRONOID", cx, cy + 1)
 
-                    var tGrad = ctx.createLinearGradient(0, 6, 0, height - 6)
-                    tGrad.addColorStop(0.0, "#FFFFFF")
-                    tGrad.addColorStop(0.55, "#B8F8FF")
-                    tGrad.addColorStop(1.0, "#00F0FF")
+                    var tGrad = ctx.createLinearGradient(0, 6, width, height - 10)
+                    tGrad.addColorStop(0.0, "#B8FAFF")
+                    tGrad.addColorStop(0.35, "#FFFFFF")
+                    tGrad.addColorStop(0.68, "#E8C8FF")
+                    tGrad.addColorStop(1.0, "#FF82C4")
                     ctx.fillStyle = tGrad
                     ctx.fillText("QUATTRONOID", cx, cy)
+
+                    // Sleek cyan -> violet -> magenta gradient laser underline
+                    var uw = Math.min(width * 0.78, 280)
+                    var ux = cx - uw / 2
+                    var uy = height - 6
+                    var uGrad = ctx.createLinearGradient(ux, uy, ux + uw, uy)
+                    uGrad.addColorStop(0.0, "rgba(0,229,255,0)")
+                    uGrad.addColorStop(0.2, "#00E5FF")
+                    uGrad.addColorStop(0.5, "#A855F7")
+                    uGrad.addColorStop(0.8, "#FF2E97")
+                    uGrad.addColorStop(1.0, "rgba(255,46,151,0)")
+                    ctx.fillStyle = uGrad
+                    ctx.fillRect(ux, uy, uw, 2.5)
                   }
                 }
 
                 Text {
                   anchors.horizontalCenter: parent.horizontalCenter
                   text: "SYNTHWAVE BRICK BREAKER"
-                  color: root.neon.muted
+                  color: "#C4B5FD"
                   font.family: root.fontFamily
                   font.pixelSize: 10
                   font.bold: true
                   font.letterSpacing: 3.0
                 }
 
-                // High Score & Best Round stat chips
+                // Colorful Modern Stat Chips (Laser Gold + Electric Cyan)
                 Row {
                   anchors.horizontalCenter: parent.horizontalCenter
                   spacing: Style.spacing.sm
 
                   Rectangle {
-                    width: hsRow.implicitWidth + 18
-                    height: 24
-                    radius: 6
+                    width: hsRow.implicitWidth + 20
+                    height: 26
+                    radius: 13
                     antialiasing: true
-                    color: "#0E152E"
+                    color: "#221A10"
                     border.width: 1
-                    border.color: "#55FFE600"
+                    border.color: "#AAFFD600"
                     Row {
                       id: hsRow
                       anchors.centerIn: parent
                       spacing: 6
                       Text {
                         text: "HIGH SCORE"
-                        color: root.neon.muted
+                        color: "#D4C6A0"
                         font.family: root.fontFamily
                         font.pixelSize: 10
                         font.bold: true
+                        font.letterSpacing: 0.6
                       }
                       Text {
                         text: root.bestScore()
@@ -2474,23 +2719,24 @@ Item {
                   }
 
                   Rectangle {
-                    width: brRow.implicitWidth + 18
-                    height: 24
-                    radius: 6
+                    width: brRow.implicitWidth + 20
+                    height: 26
+                    radius: 13
                     antialiasing: true
-                    color: "#0E152E"
+                    color: "#0E1D33"
                     border.width: 1
-                    border.color: "#5500F0FF"
+                    border.color: "#AA00E5FF"
                     Row {
                       id: brRow
                       anchors.centerIn: parent
                       spacing: 6
                       Text {
                         text: "BEST ROUND"
-                        color: root.neon.muted
+                        color: "#A5C8E8"
                         font.family: root.fontFamily
                         font.pixelSize: 10
                         font.bold: true
+                        font.letterSpacing: 0.6
                       }
                       Text {
                         text: root.bestRound()
@@ -2503,7 +2749,7 @@ Item {
                   }
                 }
 
-                // Primary PLAY (cyan filled) + RESUME (magenta outlined) CTAs
+                // Modern Pill CTAs: Luminous Spectrum PLAY (Space) + Glowing Magenta RESUME (R)
                 Row {
                   anchors.horizontalCenter: parent.horizontalCenter
                   spacing: Style.spacing.sm
@@ -2512,18 +2758,18 @@ Item {
                     id: resumeButton
                     objectName: "resumeButton"
                     visible: root.hasSavedRun
-                    width: resumeBtnLabel.implicitWidth + 24
-                    height: 32
-                    radius: 8
+                    width: resumeBtnLabel.implicitWidth + 26
+                    height: 34
+                    radius: 14
                     antialiasing: true
-                    color: "#290A24"
+                    color: "#360E30"
                     border.width: 1.5
                     border.color: root.neon.magenta
                     Text {
                       id: resumeBtnLabel
                       anchors.centerIn: parent
                       text: "RESUME (R)"
-                      color: root.neon.text
+                      color: "#FFE5F4"
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.body
                       font.bold: true
@@ -2540,18 +2786,40 @@ Item {
                   Rectangle {
                     id: playButton
                     objectName: "playButton"
-                    width: playBtnLabel.implicitWidth + 28
-                    height: 32
-                    radius: 8
+                    width: playBtnLabel.implicitWidth + 34
+                    height: 34
+                    radius: 14
                     antialiasing: true
-                    color: root.neon.cyan
-                    border.width: 1
-                    border.color: "#BFFFFF"
+                    color: "#7C3AED"
+                    border.width: 1.5
+                    border.color: "#00E5FF"
+                    Rectangle {
+                      anchors.fill: parent
+                      anchors.margins: 1.5
+                      radius: 12.5
+                      color: "transparent"
+                      clip: true
+                      Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: parent.width * 0.34; color: "#00E5FF"; opacity: 0.55 }
+                      Rectangle { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: parent.width * 0.34; color: "#FF2E97"; opacity: 0.65 }
+                      Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: parent.height * 0.42; color: "#FFFFFF"; opacity: 0.16 }
+                    }
+
+                    // Soft outer neon CTA halo
+                    Rectangle {
+                      visible: !root.reduceEffects
+                      anchors.fill: parent
+                      anchors.margins: -3
+                      radius: 17
+                      color: "transparent"
+                      border.width: 2
+                      border.color: "#44B54CFF"
+                    }
+
                     Text {
                       id: playBtnLabel
                       anchors.centerIn: parent
                       text: "PLAY (Space)"
-                      color: "#050814"
+                      color: "#FFFFFF"
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.body
                       font.bold: true
@@ -2566,27 +2834,27 @@ Item {
                   }
                 }
 
-                // Settings dot toggle pills: SFX / Music / Reduce Effects
+                // Vivid dot-status toggle pills: SFX (cyan) / Music (emerald-mint) / Reduce FX (violet)
                 Row {
                   anchors.horizontalCenter: parent.horizontalCenter
                   spacing: Style.spacing.sm
 
                   Rectangle {
                     objectName: "sfxToggle"
-                    width: sfxRow.implicitWidth + 16
-                    height: 24
-                    radius: 12
+                    width: sfxRow.implicitWidth + 18
+                    height: 25
+                    radius: 12.5
                     antialiasing: true
-                    color: root.sfxEnabled ? "#11223E" : "#0B1024"
+                    color: root.sfxEnabled ? "#0F243B" : "#111026"
                     border.width: 1
-                    border.color: root.sfxEnabled ? root.neon.cyan : "#2A3658"
+                    border.color: root.sfxEnabled ? root.neon.cyan : "#33385E"
                     Row {
                       id: sfxRow
                       anchors.centerIn: parent
                       spacing: 6
                       Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 6; height: 6; radius: 3
+                        width: 7; height: 7; radius: 3.5
                         color: root.sfxEnabled ? root.neon.cyan : "#4B5878"
                       }
                       Text {
@@ -2608,21 +2876,21 @@ Item {
 
                   Rectangle {
                     objectName: "musicToggle"
-                    width: musicRow.implicitWidth + 16
-                    height: 24
-                    radius: 12
+                    width: musicRow.implicitWidth + 18
+                    height: 25
+                    radius: 12.5
                     antialiasing: true
-                    color: root.musicEnabled ? "#0F2920" : "#0B1024"
+                    color: root.musicEnabled ? "#0E2D24" : "#111026"
                     border.width: 1
-                    border.color: root.musicEnabled ? root.neon.green : "#2A3658"
+                    border.color: root.musicEnabled ? root.neon.emerald : "#33385E"
                     Row {
                       id: musicRow
                       anchors.centerIn: parent
                       spacing: 6
                       Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 6; height: 6; radius: 3
-                        color: root.musicEnabled ? root.neon.green : "#4B5878"
+                        width: 7; height: 7; radius: 3.5
+                        color: root.musicEnabled ? root.neon.emerald : "#4B5878"
                       }
                       Text {
                         text: "Music: " + (root.musicEnabled ? "ON" : "OFF")
@@ -2643,21 +2911,21 @@ Item {
 
                   Rectangle {
                     objectName: "reduceEffectsToggle"
-                    width: fxRow.implicitWidth + 16
-                    height: 24
-                    radius: 12
+                    width: fxRow.implicitWidth + 18
+                    height: 25
+                    radius: 12.5
                     antialiasing: true
-                    color: root.reduceEffects ? "#22133B" : "#0B1024"
+                    color: root.reduceEffects ? "#24143B" : "#111026"
                     border.width: 1
-                    border.color: root.reduceEffects ? root.neon.purple : "#2A3658"
+                    border.color: root.reduceEffects ? root.neon.violet : "#33385E"
                     Row {
                       id: fxRow
                       anchors.centerIn: parent
                       spacing: 6
                       Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 6; height: 6; radius: 3
-                        color: root.reduceEffects ? root.neon.purple : "#4B5878"
+                        width: 7; height: 7; radius: 3.5
+                        color: root.reduceEffects ? root.neon.violet : "#4B5878"
                       }
                       Text {
                         text: "Reduce FX: " + (root.reduceEffects ? "ON" : "OFF")
@@ -2689,7 +2957,7 @@ Item {
                   font.pixelSize: Math.max(10, Style.font.body - 3)
                 }
 
-                // Brick Legend (4 BrickFace entries)
+                // Colorful 4-item Jewel-Glass Brick Legend (exact 4 visible children for harness)
                 Row {
                   id: titleLegend
                   objectName: "legend"
@@ -2707,7 +2975,7 @@ Item {
                       spacing: 3
                       BrickFace {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 30
+                        width: 32
                         height: 12
                         unitScale: 0.85
                         brickType: modelData.type
@@ -2719,7 +2987,7 @@ Item {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: modelData.label
                         color: root.neon.text
-                        opacity: 0.88
+                        opacity: 0.90
                         font.family: root.fontFamily
                         font.pixelSize: 10
                       }
@@ -2736,18 +3004,18 @@ Item {
               }
             }
 
-            // PAUSED overlay — Obsidian Glass Card
+            // PAUSED overlay — Modern Cyber-Glass Card with Spectrum Border
             Rectangle {
               z: 200
               visible: !root.showTitle && root.paused
               anchors.centerIn: parent
-              width: Math.min(parent.width - Style.space(32), Style.space(350))
-              height: pauseCol.implicitHeight + Style.space(30)
-              radius: 12
+              width: Math.min(parent.width - Style.space(32), Style.space(356))
+              height: pauseCol.implicitHeight + Style.space(34)
+              radius: 18
               antialiasing: true
-              color: "#EB080C1C"
-              border.width: 1.5
-              border.color: "#9900F0FF"
+              color: "#E30A0A1C"
+              border.width: 2
+              border.color: "#00E5FF"
 
               MouseArea {
                 anchors.fill: parent
@@ -2768,7 +3036,7 @@ Item {
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body + 6
                   font.bold: true
-                  font.letterSpacing: 2.0
+                  font.letterSpacing: 2.4
                 }
                 Text {
                   anchors.horizontalCenter: parent.horizontalCenter
@@ -2776,6 +3044,13 @@ Item {
                   color: root.neon.text
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body
+                }
+                Text {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  text: "F2 new game · Esc resume"
+                  color: root.neon.muted
+                  font.family: root.fontFamily
+                  font.pixelSize: Math.max(10, Style.font.body - 2)
                 }
                 Row {
                   anchors.horizontalCenter: parent.horizontalCenter
@@ -2803,7 +3078,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.label
                         color: root.neon.text
-                        opacity: 0.85
+                        opacity: 0.88
                         font.family: root.fontFamily
                         font.pixelSize: 10
                       }
@@ -2813,18 +3088,18 @@ Item {
               }
             }
 
-            // GAME OVER overlay — Obsidian Glass Card with Magenta Neon Rim
+            // GAME OVER overlay — Modern Cyber-Glass Card with Spectrum Border
             Rectangle {
               z: 200
               visible: !root.showTitle && root.mode === "over"
               anchors.centerIn: parent
-              width: Math.min(parent.width - Style.space(24), Style.space(370))
-              height: overCol.implicitHeight + Style.space(30)
-              radius: 12
+              width: Math.min(parent.width - Style.space(24), Style.space(376))
+              height: overCol.implicitHeight + Style.space(34)
+              radius: 18
               antialiasing: true
-              color: "#F20A0818"
-              border.width: 1.5
-              border.color: "#CCFF2A9D"
+              color: "#E80A081C"
+              border.width: 2
+              border.color: "#FF2E97"
 
               MouseArea {
                 anchors.fill: parent
@@ -2844,21 +3119,29 @@ Item {
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body + 6
                   font.bold: true
-                  font.letterSpacing: 1.5
+                  font.letterSpacing: 1.6
                 }
 
-                // copied from quattrocell Panel.qml:842-883
+                // Initials prompt when score qualifies
                 Row {
                   visible: root.enteringInitials
                   anchors.horizontalCenter: parent.horizontalCenter
                   spacing: Style.spacing.sm
 
+                  Text {
+                    text: "Initials:"
+                    color: root.neon.text
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.body
+                    anchors.verticalCenter: parent.verticalCenter
+                  }
+
                   Rectangle {
-                    width: Style.space(90)
-                    height: initialsInput.implicitHeight + Style.spacing.xs * 2
-                    radius: 6
+                    width: Style.space(62)
+                    height: 28
+                    radius: 8
                     antialiasing: true
-                    color: "#0D132B"
+                    color: "#12102C"
                     border.width: 1.5
                     border.color: initialsInput.activeFocus ? root.neon.cyan : "#4B5878"
                     anchors.verticalCenter: parent.verticalCenter
@@ -2884,13 +3167,15 @@ Item {
                   Rectangle {
                     width: saveTxt.implicitWidth + 18
                     height: 28
-                    radius: 6
-                    color: root.neon.cyan
+                    radius: 10
+                    color: "#7C3AED"
+                    border.width: 1
+                    border.color: "#00E5FF"
                     Text {
                       id: saveTxt
                       anchors.centerIn: parent
                       text: "Save"
-                      color: "#050814"
+                      color: "#FFFFFF"
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.body - 1
                       font.bold: true
@@ -2904,8 +3189,8 @@ Item {
                   Rectangle {
                     width: skipTxt.implicitWidth + 18
                     height: 28
-                    radius: 6
-                    color: "#141B36"
+                    radius: 10
+                    color: "#181538"
                     border.width: 1
                     border.color: "#4B5878"
                     Text {
@@ -2923,30 +3208,31 @@ Item {
                   }
                 }
 
-                // Top 10 table
+                // Top 5 high scores table
                 Column {
-                  width: parent.width
+                  anchors.horizontalCenter: parent.horizontalCenter
                   spacing: 3
+                  visible: root.highScores.length > 0
 
                   Text {
-                    text: "TOP SCORES"
-                    textFormat: Text.PlainText
-                    color: root.neon.cyan
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "HIGH SCORES"
+                    color: root.neon.gold
                     font.family: root.fontFamily
-                    font.pixelSize: Math.max(10, Style.font.body - 2)
+                    font.pixelSize: 11
                     font.bold: true
-                    font.letterSpacing: 1.0
+                    font.letterSpacing: 1.4
                   }
 
                   Repeater {
-                    model: root.highScores.length
+                    model: Math.min(5, root.highScores.length)
                     Row {
-                      width: parent.width
                       spacing: Style.spacing.sm
-                      property var entry: root.highScores[index]
+                      anchors.horizontalCenter: parent.horizontalCenter
+                      readonly property var entry: root.highScores[index]
                       Text {
-                        width: Style.space(28)
-                        text: (index + 1) + "."
+                        width: Style.space(22)
+                        text: "#" + (index + 1)
                         color: index === 0 ? root.neon.gold : root.neon.muted
                         font.family: root.fontFamily
                         font.pixelSize: Math.max(10, Style.font.body - 2)
@@ -2981,17 +3267,17 @@ Item {
 
                 Rectangle {
                   anchors.horizontalCenter: parent.horizontalCenter
-                  width: newGameTxt.implicitWidth + 28
-                  height: 32
-                  radius: 8
-                  color: root.neon.cyan
-                  border.width: 1
-                  border.color: "#BFFFFF"
+                  width: newGameTxt.implicitWidth + 32
+                  height: 34
+                  radius: 14
+                  color: "#7C3AED"
+                  border.width: 1.5
+                  border.color: "#00E5FF"
                   Text {
                     id: newGameTxt
                     anchors.centerIn: parent
                     text: "New Game (F2)"
-                    color: "#050814"
+                    color: "#FFFFFF"
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.body
                     font.bold: true
