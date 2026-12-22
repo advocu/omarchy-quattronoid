@@ -106,6 +106,14 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   const panel = readText("Panel.qml");
   assert(!panel.includes("Frame" + "Animation"), "Panel.qml must not use FrameAnimation");
   assert(!panel.includes("shadow" + "Blur"), "Panel.qml must not use shadowBlur");
+  assert(!/\bGradient\s*\{/.test(panel) && !/\bGradientStop\s*\{/.test(panel) && !/\bMultiEffect\s*\{/.test(panel),
+    "Panel.qml must not use QML Gradient, GradientStop, or MultiEffect");
+  const gcStart = panel.indexOf("id: gameCanvas");
+  const gcEnd = panel.indexOf("id: playMouse", gcStart);
+  assert(gcStart !== -1 && gcEnd > gcStart, "Panel.qml missing gameCanvas block");
+  const gcBlock = panel.slice(gcStart, gcEnd);
+  assert(!gcBlock.includes("createLinearGradient") && !gcBlock.includes("createRadialGradient"),
+    "gameCanvas must not use createLinearGradient or createRadialGradient");
   assert(panel.includes("backdropCanvas") && panel.includes("gameCanvas"), "Panel.qml missing two-layer Canvas");
   assert(/running:\s*root\.opened\s*&&\s*root\.showTitle/.test(panel), "attractLoop must be gated on root.opened && root.showTitle");
   for (const objName of ["sfxToggle", "musicToggle", "reduceEffectsToggle", "titleOverlay", "playButton", "resumeButton"]) {
@@ -118,7 +126,7 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   assert(readme.includes("omarchy plugin remove io.github.advocu.quattronoid"), "README missing remove cmd");
   assert(readme.toLowerCase().includes("leaves"), "README must note remove leaves scores.json behind");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c9",
+    "quattronoid: build 0.2.0-c10",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
