@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c11"
+  readonly property string buildTag: "0.2.0-c12"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c11
+    // quattronoid: build 0.2.0-c12
     console.log("quattronoid: build " + root.buildTag)
     root.buildNeonTables()
     root.initPools()
@@ -2257,8 +2257,10 @@ Item {
                   if (root.paused) root.resumeGame()
                   else if (root.mode === "ready") root.launchBall()
                   else if (root.mode === "play") {
-                    if (!Noid.launch(root.game)) root.pauseGame()
-                    else { root.syncFromGame(); gameCanvas.requestPaint() }
+                    if (Noid.launch(root.game)) {
+                      root.syncFromGame()
+                      gameCanvas.requestPaint()
+                    }
                   }
                   keyCatcher.forceActiveFocus()
                 }

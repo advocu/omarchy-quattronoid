@@ -120,13 +120,17 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
     assert(panel.includes(`"${objName}"`), `Panel.qml missing ${objName}`);
   }
   assert(panel.includes("RESUME"), "Panel.qml missing RESUME");
+  const pmStart = panel.indexOf("id: playMouse");
+  const pmEnd = panel.indexOf("id: paddleItem", pmStart);
+  assert(pmStart !== -1 && pmEnd > pmStart, "Panel.qml missing playMouse block");
+  assert(!panel.slice(pmStart, pmEnd).includes("pauseGame("), "playMouse must never call pauseGame()");
   assert(fs.existsSync(path.join(rootDir, "preview.png")), "missing root preview.png");
   const readme = readText("README.md");
   assert(readme.includes("omarchy plugin add ht" + "tps://github.com/advocu/omarchy-quattronoid --enable"), "README missing install cmd");
   assert(readme.includes("omarchy plugin remove io.github.advocu.quattronoid"), "README missing remove cmd");
   assert(readme.toLowerCase().includes("leaves"), "README must note remove leaves scores.json behind");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c11",
+    "quattronoid: build 0.2.0-c12",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
