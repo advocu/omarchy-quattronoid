@@ -130,7 +130,7 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   assert(readme.includes("omarchy plugin remove io.github.advocu.quattronoid"), "README missing remove cmd");
   assert(readme.toLowerCase().includes("leaves"), "README must note remove leaves scores.json behind");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c12",
+    "quattronoid: build 0.2.0-c13",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
@@ -260,13 +260,15 @@ check("sim (c) tracking paddle 240s", () => {
   Noid.launch(g);
   let bricksBroken = 0;
   let cleared = 0;
+  let lost = 0;
   for (let i = 0; i < 240 * 60; i++) {
     if (Noid.isHeld(g)) Noid.launch(g);
     const ev = Noid.step(g, 1 / 60, { left: false, right: false, targetX: g.ballX });
     if (ev.brickHit) bricksBroken++;
     if (ev.roundCleared) cleared++;
+    if (ev.lifeLost) lost++;
   }
-  assert(g.lives === 3, `expected 3 lives, got ${g.lives}`);
+  assert(lost === 0 && g.lives >= 3 && g.lives <= Noid.MAX_LIVES, `expected 0 lives lost and >=3 lives, got lost=${lost} lives=${g.lives}`);
   assert(bricksBroken > 0, "expected bricksBroken > 0");
   assert(cleared >= 1, `expected >= 1 round cleared, got ${cleared}`);
 });
@@ -902,6 +904,50 @@ check("audio assets & wiring", () => {
     assert(fs.existsSync(full) && fs.statSync(full).size > 0, `missing or empty ${rel}`);
     assert(panel.includes(`Qt.resolvedUrl("${rel}")`), `Panel.qml missing Qt.resolvedUrl("${rel}")`);
   }
+});
+
+
+// 6. c13 playtest regression checks (mouse sweep English, caught-ball edge/mouse sync, laser/fuse/slider events, UI flush/trails)
+check("c13 playtest regressions", () => {
+  // Mouse sweep English & swept collision when setPaddleTarget precedes step()
+  const gm = Noid.newGame(1301);
+  Noid.launch(gm);
+  gm.paddleX = 150; gm.paddleVx = 0;
+  Noid.setPaddleTarget(gm, 260);
+  Noid.step(gm, 1 / 60, { left: false, right: false, targetX: 260 });
+  assert(gm.paddleVx > 100, "mouse sweep paddleVx must be > 100, got " + gm.paddleVx);
+
+  // Caught ball syncs immediately on setPaddleTarget & clamps when Wide expires
+  const gc = Noid.newGame(1302);
+  Noid.launch(gc);
+  Noid.applyPowerup(gc, "W");
+  Noid.applyPowerup(gc, "C");
+  gc.balls[0].caught = true; gc.balls[0].catchOffset = 48; gc.balls[0].catchTimer = 3.0;
+  gc.timers.wide = 0.05;
+  Noid.setPaddleTarget(gc, 180);
+  assert(Math.abs(gc.ballX - (180 + 48)) < 1, "caught ball must move with setPaddleTarget");
+  for (let i = 0; i < 6; i++) Noid.step(gc, 1 / 60, { left: false, right: false, targetX: 180 });
+  assert(Math.abs(gc.balls[0].x - gc.paddleX) <= Noid.PADDLE_W / 2, "caught ball must clamp when Wide expires");
+
+  // Extra life (+) at MAX_LIVES awards +500 bonus
+  const gl = Noid.newGame(1303);
+  gl.lives = Noid.MAX_LIVES;
+  Noid.applyPowerup(gl, "+");
+  assert(gl.lives === Noid.MAX_LIVES && gl.score === 500, "max-lives + capsule should award +500");
+
+  // deserializeState enforces shieldActive/wide timer consistency
+  const snap = Noid.serializeState(gm);
+  snap.shieldActive = true; snap.timers.shield = 0;
+  const restored = Noid.deserializeState(snap);
+  assert(restored && restored.shieldActive === false, "shieldActive must be false when shield timer is 0");
+
+  // Panel.qml flushes launch events (laser SFX) & clears ghost trails
+  const panelSrc = readText("Panel.qml");
+  assert(panelSrc.includes("function flushGameEvents()"), "Panel.qml missing flushGameEvents()");
+  assert(panelSrc.includes("function clearTrails()"), "Panel.qml missing clearTrails()");
+  const pmIdx = panelSrc.indexOf("id: playMouse");
+  const pmBlock = panelSrc.slice(pmIdx, pmIdx + 1600);
+  assert(pmBlock.includes("root.flushGameEvents()"), "playMouse must call root.flushGameEvents()");
 });
 
 console.log(`${passed}/${total} checks passed`);

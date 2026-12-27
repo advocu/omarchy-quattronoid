@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c12"
+  readonly property string buildTag: "0.2.0-c13"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c12
+    // quattronoid: build 0.2.0-c13
     console.log("quattronoid: build " + root.buildTag)
     root.buildNeonTables()
     root.initPools()
@@ -346,6 +346,7 @@ Item {
   property var trailY: []
   property var trailA: []
   property int trailHead: 0
+  property int lastBallCount: 1
 
   property real hitstopTimer: 0
   property real shakeX: 0
@@ -504,6 +505,18 @@ Item {
     root.updatePoolColors()
   }
 
+  function clearTrails() {
+    for (var ti = 0; ti < root.trailA.length; ti++) root.trailA[ti] = 0
+    root.trailHead = 0
+  }
+
+  function flushGameEvents() {
+    if (root.game && root.game.events && root.game.events.length > 0) {
+      root.processJuiceEvents(root.game.events)
+      root.game.events = []
+    }
+  }
+
   function clearJuice() {
     for (var i = 0; i < root.px.length; i++) root.plife[i] = 0
     for (var j = 0; j < root.popLife.length; j++) root.popLife[j] = 0
@@ -595,8 +608,12 @@ Item {
     root.tensionPhase += 5.5 * dt
 
     if (root.game && root.mode === "play" && root.trailX.length > 0) {
-      var head = root.trailHead
       var gballs = root.game.balls || []
+      if (gballs.length < root.lastBallCount) {
+        root.clearTrails()
+      }
+      root.lastBallCount = gballs.length
+      var head = root.trailHead
       for (var bi = 0; bi < 3; bi++) {
         var slot = bi * root.trailSlots + head
         if (bi < gballs.length && !gballs[bi].caught) {
@@ -608,6 +625,9 @@ Item {
         }
       }
       root.trailHead = (head + 1) % root.trailSlots
+    } else if (root.trailA.length > 0) {
+      root.clearTrails()
+      root.lastBallCount = 1
     }
   }
 
@@ -634,19 +654,23 @@ Item {
     for (var i = 0; i < evList.length; i++) {
       var e = evList[i]
       if (e.type === "brick_hit") {
-        root.spawnBurst(e.x, e.y, 7, root.tierToColorIdx(e.tier, e.y), 0.85)
-        if (e.tier === 9 || e.tier === 5) root.playSfx(sfxSteel)
-        else if (e.tier === 3) root.playSfx(sfxArmored)
-        else if (e.tier === 2 || e.tier === 6) root.playSfx(sfxTough)
-        else root.playComboSfx(e.comboStep || 1)
+        root.spawnBurst(e.x, e.y, e.fromFuse ? 5 : 7, root.tierToColorIdx(e.tier, e.y), 0.85)
+        if (!e.fromFuse) {
+          if (e.tier === 9 || e.tier === 5) root.playSfx(sfxSteel)
+          else if (e.tier === 3) root.playSfx(sfxArmored)
+          else if (e.tier === 2 || e.tier === 6) root.playSfx(sfxTough)
+          else root.playComboSfx(e.comboStep || 1)
+        }
       } else if (e.type === "brick_break") {
         var cIdx = root.tierToColorIdx(e.tier, e.y)
-        root.spawnBurst(e.x, e.y, 14, cIdx, 1.15)
+        root.spawnBurst(e.x, e.y, e.fromFuse ? 9 : 14, cIdx, 1.15)
         var pts = (e.tier === 3 ? 200 : (e.tier === 2 ? 100 : (e.tier === 6 ? 150 : 50))) * (root.comboMult || 1)
         root.spawnPopup(e.x, e.y, "+" + pts, 6)
-        if (root.comboMult >= 2) root.spawnPopup(e.x, e.y - 12, "×" + root.comboMult + "!", 2)
-        if (e.tier === 9 || e.tier === 5) root.playSfx(sfxSteel)
-        else root.playComboSfx(e.comboStep || 1)
+        if (!e.fromFuse && root.comboMult >= 2) root.spawnPopup(e.x, e.y - 12, "×" + root.comboMult + "!", 2)
+        if (!e.fromFuse) {
+          if (e.tier === 9 || e.tier === 5) root.playSfx(sfxSteel)
+          else root.playComboSfx(e.comboStep || 1)
+        }
         if (e.tier === 3) {
           root.spawnRing(e.x, e.y, 2, 4, 24, 0.24)
           if (!root.reduceEffects) root.hitstopTimer = 0.025
@@ -671,6 +695,7 @@ Item {
         root.spawnPopup(e.x, e.y - 14, kindLabels[e.kind] || "POWER!", kc)
         root.playSfx(sfxPowCatch)
       } else if (e.type === "extra_life") {
+        if (e.bonus) root.spawnPopup(e.x, e.y - 26, "+500!", 6)
         root.playSfx(sfxPowAct)
       } else if (e.type === "laser_fire") {
         root.playSfx(sfxLaser)
@@ -843,6 +868,7 @@ Item {
       console.log("quattronoid: launch")
       root.lastMs = Date.now()
       root.syncFromGame()
+      root.flushGameEvents()
       gameCanvas.requestPaint()
     }
   }
@@ -909,8 +935,11 @@ Item {
       targetX: root.pendingTargetX
     })
     root.pendingTargetX = null
+    if (ev.lifeLost || ev.roundCleared || ev.gameOver) {
+      root.clearTrails()
+    }
     root.syncFromGame()
-    root.processJuiceEvents(root.game.events)
+    root.flushGameEvents()
     root.stepJuice(dt)
 
     if (ev.brickHit || ev.roundCleared) {
@@ -1308,7 +1337,7 @@ Item {
             if (event.isAutoRepeat) { event.accepted = true; return }
             if (root.enteringInitials) {
               root.cancelInitials()
-            } else if (root.showTitle || root.mode === "over") {
+            } else if (root.showTitle || root.mode === "over" || (root.mode === "ready" && !root.hasLaunched)) {
               root.close()
             } else if (root.paused) {
               root.resumeGame()
@@ -1332,9 +1361,11 @@ Item {
             else if (root.paused) root.resumeGame()
             else if (root.mode === "ready") root.launchBall()
             else if (root.mode === "play") {
-              Noid.launch(root.game)
-              root.syncFromGame()
-              gameCanvas.requestPaint()
+              if (Noid.launch(root.game)) {
+                root.syncFromGame()
+                root.flushGameEvents()
+                gameCanvas.requestPaint()
+              }
             }
             event.accepted = true
           } else if (event.key === Qt.Key_P) {
@@ -2246,7 +2277,7 @@ Item {
                   Noid.setPaddleTarget(root.game, gx)
                   root.pendingTargetX = gx
                   root.paddleX = root.game.paddleX
-                  if (root.mode === "ready") {
+                  if (root.mode === "ready" || (root.game.balls && root.game.balls.length > 0 && root.game.balls[0].caught)) {
                     root.ballX = root.game.ballX
                     root.ballY = root.game.ballY
                   }
@@ -2259,6 +2290,7 @@ Item {
                   else if (root.mode === "play") {
                     if (Noid.launch(root.game)) {
                       root.syncFromGame()
+                      root.flushGameEvents()
                       gameCanvas.requestPaint()
                     }
                   }
