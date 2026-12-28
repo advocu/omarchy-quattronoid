@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c13"
+  readonly property string buildTag: "0.2.0-c14"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c13
+    // quattronoid: build 0.2.0-c14
     console.log("quattronoid: build " + root.buildTag)
     root.buildNeonTables()
     root.initPools()
@@ -1010,8 +1010,10 @@ Item {
   }
 
   // ------------------------------------------------------------------ audio
-  AudioOutput { id: musicOutA; volume: 0 }
-  AudioOutput { id: musicOutB; volume: 0 }
+  // Follow the live system default output (e.g. Bluetooth connected after shell start)
+  MediaDevices { id: mediaDevices }
+  AudioOutput { id: musicOutA; volume: 0; device: mediaDevices.defaultAudioOutput }
+  AudioOutput { id: musicOutB; volume: 0; device: mediaDevices.defaultAudioOutput }
 
   MediaPlayer {
     id: musicDeckA
@@ -1116,29 +1118,29 @@ Item {
     }
   }
 
-  SoundEffect { id: sfxPaddle; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/paddle_hit.wav") }
-  SoundEffect { id: sfxWall; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/wall_tick.wav") }
-  SoundEffect { id: sfxHit1; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_01.wav") }
-  SoundEffect { id: sfxHit2; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_02.wav") }
-  SoundEffect { id: sfxHit3; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_03.wav") }
-  SoundEffect { id: sfxHit4; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_04.wav") }
-  SoundEffect { id: sfxHit5; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_05.wav") }
-  SoundEffect { id: sfxHit6; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_06.wav") }
-  SoundEffect { id: sfxHit7; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_07.wav") }
-  SoundEffect { id: sfxHit8; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_08.wav") }
-  SoundEffect { id: sfxTough; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_tough.wav") }
-  SoundEffect { id: sfxArmored; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_armored.wav") }
-  SoundEffect { id: sfxSteel; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_steel.wav") }
-  SoundEffect { id: sfxExplode; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_explode.wav") }
-  SoundEffect { id: sfxPowDrop; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/powerup_drop.wav") }
-  SoundEffect { id: sfxPowCatch; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/powerup_catch.wav") }
-  SoundEffect { id: sfxPowAct; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/powerup_activate.wav") }
-  SoundEffect { id: sfxLaser; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/laser_pulse.wav") }
-  SoundEffect { id: sfxShield; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/shield_bounce.wav") }
-  SoundEffect { id: sfxLifeLost; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/life_lost.wav") }
-  SoundEffect { id: sfxRoundClear; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/round_clear.wav") }
-  SoundEffect { id: sfxGameOver; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/game_over_sfx.wav") }
-  SoundEffect { id: sfxUiClick; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/ui_click.wav") }
+  SoundEffect { id: sfxPaddle; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/paddle_hit.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxWall; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/wall_tick.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxHit1; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_01.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxHit2; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_02.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxHit3; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_03.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxHit4; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_04.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxHit5; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_05.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxHit6; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_06.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxHit7; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_07.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxHit8; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_hit_08.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxTough; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_tough.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxArmored; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_armored.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxSteel; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_steel.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxExplode; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/brick_explode.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxPowDrop; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/powerup_drop.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxPowCatch; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/powerup_catch.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxPowAct; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/powerup_activate.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxLaser; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/laser_pulse.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxShield; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/shield_bounce.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxLifeLost; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/life_lost.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxRoundClear; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/round_clear.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxGameOver; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/game_over_sfx.wav"); audioDevice: mediaDevices.defaultAudioOutput }
+  SoundEffect { id: sfxUiClick; volume: 0.75; source: Qt.resolvedUrl("audio/sfx/ui_click.wav"); audioDevice: mediaDevices.defaultAudioOutput }
 
   function playSfx(eff) {
     if (!root.sfxEnabled || !root.opened || !eff) return

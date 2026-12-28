@@ -130,7 +130,7 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   assert(readme.includes("omarchy plugin remove io.github.advocu.quattronoid"), "README missing remove cmd");
   assert(readme.toLowerCase().includes("leaves"), "README must note remove leaves scores.json behind");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c13",
+    "quattronoid: build 0.2.0-c14",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
@@ -948,6 +948,38 @@ check("c13 playtest regressions", () => {
   const pmIdx = panelSrc.indexOf("id: playMouse");
   const pmBlock = panelSrc.slice(pmIdx, pmIdx + 1600);
   assert(pmBlock.includes("root.flushGameEvents()"), "playMouse must call root.flushGameEvents()");
+});
+
+// 7. c14 audio output regression: follow the live system default output via MediaDevices
+check("c14 audio follows default output (MediaDevices)", () => {
+  const src = readText("Panel.qml");
+  assert(/\bMediaDevices\s*\{\s*id\s*:\s*mediaDevices\s*\}/.test(src), "Panel.qml must declare MediaDevices { id: mediaDevices }");
+  function blocks(type) {
+    const out = [];
+    const re = new RegExp("\\b" + type + "\\s*\\{", "g");
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      let depth = 0, i = m.index + m[0].length - 1;
+      for (; i < src.length; i++) {
+        if (src[i] === "{") depth++;
+        else if (src[i] === "}") { depth--; if (depth === 0) break; }
+      }
+      out.push(src.slice(m.index, i + 1));
+    }
+    return out;
+  }
+  const outs = blocks("AudioOutput");
+  assert(outs.length === 2, "expected 2 AudioOutput items, got " + outs.length);
+  for (const b of outs) {
+    const id = (b.match(/id\s*:\s*(\w+)/) || [])[1] || "?";
+    assert(/(^|[\s;{])device\s*:\s*mediaDevices\.defaultAudioOutput\b/.test(b), "AudioOutput " + id + " must bind device: mediaDevices.defaultAudioOutput");
+  }
+  const sfxs = blocks("SoundEffect");
+  assert(sfxs.length === 23, "expected 23 SoundEffect items, got " + sfxs.length);
+  for (const b of sfxs) {
+    const id = (b.match(/id\s*:\s*(\w+)/) || [])[1] || "?";
+    assert(/\baudioDevice\s*:\s*mediaDevices\.defaultAudioOutput\b/.test(b), "SoundEffect " + id + " must bind audioDevice: mediaDevices.defaultAudioOutput");
+  }
 });
 
 console.log(`${passed}/${total} checks passed`);
