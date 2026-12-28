@@ -1430,6 +1430,7 @@ Item {
             border.width: 1
             border.color: "#40B54CFF"
             clip: true
+            readonly property bool compact: width < 560
 
             // Hairline cyan -> violet -> magenta bottom neon accent divider
             Row {
@@ -1445,14 +1446,15 @@ Item {
             Row {
               id: leftHud
               anchors.left: parent.left
-              anchors.leftMargin: 10
+              anchors.leftMargin: hudRow.compact ? 6 : 10
               anchors.verticalCenter: parent.verticalCenter
-              spacing: 10
+              spacing: hudRow.compact ? 6 : 10
 
               Row {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
                 Text {
+                  visible: !hudRow.compact
                   text: "SCORE"
                   color: root.neon.muted
                   font.family: root.fontFamily
@@ -1518,47 +1520,20 @@ Item {
                 }
               }
 
-              // Active power-up timer pills
-              Repeater {
-                model: root.activePowerupList
-                Rectangle {
-                  readonly property string code: modelData.charAt(0)
-                  readonly property string pillAccent: code === "L" ? root.neon.violet
-                    : (code === "C" ? root.neon.emerald
-                    : (code === "S" ? root.neon.amber
-                    : (code === "F" ? "#00C8FF"
-                    : (code === "M" ? root.neon.magenta : root.neon.cyan))))
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: pillTxt.implicitWidth + 12
-                  height: 20
-                  radius: 10
-                  color: "#1B153B"
-                  border.width: 1
-                  border.color: pillAccent
-                  Text {
-                    id: pillTxt
-                    anchors.centerIn: parent
-                    text: modelData
-                    color: root.neon.text
-                    font.family: root.fontFamily
-                    font.pixelSize: 10
-                    font.bold: true
-                  }
-                }
-              }
             }
 
             Row {
               id: rightHud
               anchors.right: parent.right
-              anchors.rightMargin: 10
+              anchors.rightMargin: hudRow.compact ? 6 : 10
               anchors.verticalCenter: parent.verticalCenter
-              spacing: 10
+              spacing: hudRow.compact ? 6 : 10
 
               Row {
                 spacing: 4
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
+                  visible: !hudRow.compact
                   text: "LIVES"
                   color: root.neon.muted
                   font.family: root.fontFamily
@@ -1645,6 +1620,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
                 Text {
+                  visible: !hudRow.compact
                   text: "BEST"
                   color: root.neon.muted
                   font.family: root.fontFamily
@@ -2103,7 +2079,9 @@ Item {
                     var bolts = root.game.bolts || []
                     for (var li = 0; li < bolts.length; li++) {
                       var bolt = bolts[li]
-                      var blx = ox + (bolt.x - Noid.BOLT_W / 2) * k
+                      // Near the paddle, follow the visual wall gap so bolts leave the drawn barrels.
+                      var boltFade = Math.max(0, Math.min(1, (bolt.y - 470) / 86))
+                      var blx = ox + (bolt.x - Noid.BOLT_W / 2) * k + paddleItem.wallShift * boltFade
                       var bly = oy + bolt.y * k
                       var blw = Noid.BOLT_W * k
                       var blh = Noid.BOLT_H * k
@@ -2162,7 +2140,7 @@ Item {
                     // Extra balls (multiball index 1+) — Prismatic magenta/cyan/white plasma orbs
                     for (var ebi = 1; ebi < gballs.length; ebi++) {
                       var eb = gballs[ebi]
-                      var ebx = ox + eb.x * k
+                      var ebx = ox + eb.x * k + (eb.caught ? paddleItem.wallShift : 0)
                       var eby = oy + eb.y * k
                       var ebr = Math.max(5, Noid.BALL_R * k)
                       if (!root.reduceEffects) {
@@ -2243,8 +2221,21 @@ Item {
                     }
                   }
                   if (!root.showTitle && (root.mode === "ready" || anyCaught)) {
-                    var ax = ox + root.ballX * k
-                    var ay = oy + root.ballY * k
+                    var aimX = root.ballX
+                    var aimY = root.ballY
+                    var aimCaught = root.mode === "ready" || root.ballCaught
+                    if (root.mode !== "ready" && root.game && root.game.balls) {
+                      for (var bi3 = 0; bi3 < root.game.balls.length; bi3++) {
+                        if (root.game.balls[bi3].caught) {
+                          aimX = root.game.balls[bi3].x
+                          aimY = root.game.balls[bi3].y
+                          aimCaught = true
+                          break
+                        }
+                      }
+                    }
+                    var ax = ox + aimX * k + (aimCaught ? paddleItem.wallShift : 0)
+                    var ay = oy + aimY * k
                     var dx = Math.sin(root.aimAngle)
                     var dy = -Math.cos(root.aimAngle)
                     for (var d = 1; d <= 10; d++) {
@@ -2341,6 +2332,43 @@ Item {
                 }
               }
 
+              // Active power-up timers, centered in the gap above the bricks.
+              Row {
+                id: powerupStrip
+                objectName: "powerupStrip"
+                z: 30
+                visible: !root.showTitle && root.mode !== "over" && root.activePowerupList.length > 0
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: fieldItem.oy + 8 * fieldItem.k
+                spacing: 6
+                Repeater {
+                  model: root.activePowerupList
+                  Rectangle {
+                    readonly property string code: modelData.charAt(0)
+                    readonly property string pillAccent: code === "L" ? root.neon.violet
+                      : (code === "C" ? root.neon.emerald
+                      : (code === "S" ? root.neon.amber
+                      : (code === "F" ? "#00C8FF"
+                      : (code === "M" ? root.neon.magenta : root.neon.cyan))))
+                    width: stripTxt.implicitWidth + 12
+                    height: 20
+                    radius: 10
+                    color: "#E01B153B"
+                    border.width: 1
+                    border.color: pillAccent
+                    Text {
+                      id: stripTxt
+                      anchors.centerIn: parent
+                      text: modelData
+                      color: root.neon.text
+                      font.family: root.fontFamily
+                      font.pixelSize: 10
+                      font.bold: true
+                    }
+                  }
+                }
+              }
+
               // Clip paddle, bloom, and ball to the inner arena so they never
               // cover the frame or spill into the letterbox.
               Item {
@@ -2365,6 +2393,8 @@ Item {
                 // arenaClip never slices the rounded end-cap flat. Physics is unchanged.
                 readonly property real paddleWallGap: Math.max(4, 5 * fieldItem.k)
                 readonly property real rawX: root.paddleX * fieldItem.k - width / 2 - fieldItem.arenaInset
+                // How far the drawn paddle sits from its physics x, in px. Zero away from the walls.
+                readonly property real wallShift: x - rawX
                 x: Math.max(paddleWallGap, Math.min(arenaClip.width - width - paddleWallGap, rawX))
                 y: (Noid.PADDLE_Y + root.paddleRecoil) * fieldItem.k - fieldItem.arenaInset
 

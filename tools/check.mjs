@@ -1129,6 +1129,18 @@ check("c16 clean arena edges and mouse-play close guard", () => {
   assert(panel.includes("mouse.button !== Qt.LeftButton"), "non-left outside clicks must not close");
 });
 
+
+// 10. c16 beta: wall-gap visuals stay aligned, HUD does not overlap
+check("c16 beta wall-gap alignment and HUD clutter", () => {
+  const panel = readText("Panel.qml");
+  assert(panel.includes("readonly property real wallShift: x - rawX"), "paddle wallShift missing");
+  assert(panel.includes("paddleItem.wallShift * boltFade"), "laser bolts must follow the drawn barrels near the paddle");
+  assert(panel.includes("eb.caught ? paddleItem.wallShift : 0"), "caught extra balls must follow the drawn paddle");
+  assert(panel.includes("aimCaught ? paddleItem.wallShift : 0"), "caught-ball aim line must follow the drawn ball");
+  assert(panel.includes('objectName: "powerupStrip"'), "power-up pills must sit in the field strip");
+  assert(panel.includes("readonly property bool compact: width < 560"), "narrow HUD must drop labels before items overlap");
+});
+
 console.log(`${passed}/${total} checks passed`);
 if (passed !== total) {
   process.exit(1);
