@@ -130,7 +130,7 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   assert(readme.includes("omarchy plugin remove io.github.advocu.quattronoid"), "README missing remove cmd");
   assert(readme.toLowerCase().includes("leaves"), "README must note remove leaves scores.json behind");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c15",
+    "quattronoid: build 0.2.0-c16",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
@@ -1110,7 +1110,23 @@ check("c15 cracked tuning invariants", () => {
   // Trails cover all 6 balls
   const panel = readText("Panel.qml");
   assert(panel.includes("root.trailSlots * 6"), "trail buffers must cover 6 balls");
-  assert(panel.includes('buildTag: "0.2.0-c15"'), "build tag not c15");
+  assert(panel.includes('buildTag: "0.2.0-c16"'), "build tag not c15");
+});
+
+
+// 9. c16 arena edges and mouse-play close guard
+check("c16 clean arena edges and mouse-play close guard", () => {
+  const panel = readText("Panel.qml");
+  assert(panel.includes('buildTag: "0.2.0-c16"'), "build tag not c16");
+  assert(panel.includes("id: arenaClip"), "arenaClip missing");
+  assert(/id: arenaClip[\s\S]{0,180}clip: true/.test(panel), "arenaClip must clip paddle and ball");
+  assert(!panel.includes("ox + 1 * k, railY"), "combo rail still drawn inside the left wall");
+  assert(!panel.includes("ox + fw - 7 * k, railY"), "combo rail still drawn inside the right wall");
+  assert(panel.includes("leftGx"), "combo gauges must sit in the side gutters");
+  assert(!panel.includes("lineWidth = 4"), "stacked 4px arena frame still present");
+  assert(/border\.width: 0/.test(panel), "fieldItem still draws its own border");
+  assert(panel.includes('if (!root.showTitle && root.mode !== "over") return'), 'outside click must not close during a run');
+  assert(panel.includes("mouse.button !== Qt.LeftButton"), "non-left outside clicks must not close");
 });
 
 console.log(`${passed}/${total} checks passed`);

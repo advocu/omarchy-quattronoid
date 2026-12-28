@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c15"
+  readonly property string buildTag: "0.2.0-c16"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c15
+    // quattronoid: build 0.2.0-c16
     console.log("quattronoid: build " + root.buildTag)
     root.buildNeonTables()
     root.initPools()
@@ -1311,7 +1311,15 @@ Item {
 
     MouseArea {
       anchors.fill: parent
-      onClicked: root.close()
+      acceptedButtons: Qt.AllButtons
+      onClicked: function(mouse) {
+        // A left click outside the card closes only from the title or game over.
+        // During a run, mouse play can sweep past the card edge; a launch or
+        // laser click there must not dismiss the game.
+        if (mouse.button !== Qt.LeftButton) return
+        if (!root.showTitle && root.mode !== "over") return
+        root.close()
+      }
     }
 
     BorderSurface {
@@ -1326,7 +1334,7 @@ Item {
       padding: root.contentMargin
       clip: true
 
-      MouseArea { anchors.fill: parent; onClicked: {} }
+      MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: {} }
 
       Item {
         id: keyCatcher
@@ -1666,10 +1674,9 @@ Item {
               radius: Math.max(4, root.cornerRadius * 0.6)
               antialiasing: true
               color: root.neon.voidBg
-              border.width: (!root.showTitle && root.mode !== "over" && root.lives === 1) ? 2 : 1
-              border.color: (!root.showTitle && root.mode !== "over" && root.lives === 1)
-                            ? root.mix(root.neon.cyan, root.neon.magenta, root.reduceEffects ? 0.65 : (0.5 + 0.5 * Math.sin(root.tensionPhase)))
-                            : "#4D00F0FF"
+              border.width: 0
+              // Inner edge of the arena frame. Dynamic entities are clipped here.
+              readonly property real arenaInset: Math.max(2, 2.0 * k)
               clip: true
               transform: Translate { x: root.shakeX; y: root.shakeY }
 
@@ -1790,26 +1797,33 @@ Item {
                     ctx.stroke()
                   }
 
-                  // Framed inner cyber-neon arena border
-                  ctx.strokeStyle = "rgba(181, 76, 255, 0.22)"
-                  ctx.lineWidth = 4
-                  ctx.strokeRect(ox + 0.5, oy + 0.5, fw - 1, fh - 1)
-                  ctx.strokeStyle = "rgba(0, 229, 255, 0.45)"
-                  ctx.lineWidth = 1
-                  ctx.strokeRect(ox + 0.5, oy + 0.5, fw - 1, fh - 1)
+                  // One arena frame, drawn just inside the playable rect. Top and
+                  // bottom of the field sit on the fieldItem edge, so an outside
+                  // stroke would be clipped. Entities are clipped to the inner edge.
+                  var frameW = Math.max(1.6, 1.8 * k)
+                  var fx0 = ox + frameW / 2
+                  var fy0 = oy + frameW / 2
+                  var fx1 = ox + fw - frameW / 2
+                  var fy1 = oy + fh - frameW / 2
+                  var tension = !root.showTitle && root.mode !== "over" && root.lives === 1
+                  ctx.lineWidth = frameW
+                  ctx.strokeStyle = tension
+                    ? root.mix(root.neon.cyan, root.neon.magenta, root.reduceEffects ? 0.65 : (0.5 + 0.5 * Math.sin(root.tensionPhase)))
+                    : "rgba(0, 229, 255, 0.78)"
+                  ctx.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0)
 
-                  // Sleek minimal neon corner brackets (cyan TL/BR, hot-magenta TR/BL)
+                  // Corner brackets sit on that same stroke (cyan TL/BR, magenta TR/BL)
                   var bl = Math.max(12, Math.round(16 * k))
-                  ctx.lineWidth = 2.2
+                  ctx.lineWidth = frameW
                   ctx.strokeStyle = "#00E5FF"
                   ctx.beginPath()
-                  ctx.moveTo(ox, oy + bl); ctx.lineTo(ox, oy); ctx.lineTo(ox + bl, oy)
-                  ctx.moveTo(ox + fw - bl, oy + fh); ctx.lineTo(ox + fw, oy + fh); ctx.lineTo(ox + fw, oy + fh - bl)
+                  ctx.moveTo(fx0, fy0 + bl); ctx.lineTo(fx0, fy0); ctx.lineTo(fx0 + bl, fy0)
+                  ctx.moveTo(fx1 - bl, fy1); ctx.lineTo(fx1, fy1); ctx.lineTo(fx1, fy1 - bl)
                   ctx.stroke()
                   ctx.strokeStyle = "#FF2E97"
                   ctx.beginPath()
-                  ctx.moveTo(ox + fw - bl, oy); ctx.lineTo(ox + fw, oy); ctx.lineTo(ox + fw, oy + bl)
-                  ctx.moveTo(ox, oy + fh - bl); ctx.lineTo(ox, oy + fh); ctx.lineTo(ox + bl, oy + fh)
+                  ctx.moveTo(fx1 - bl, fy0); ctx.lineTo(fx1, fy0); ctx.lineTo(fx1, fy0 + bl)
+                  ctx.moveTo(fx0, fy1 - bl); ctx.lineTo(fx0, fy1); ctx.lineTo(fx0 + bl, fy1)
                   ctx.stroke()
                 }
               }
@@ -1837,7 +1851,9 @@ Item {
                   var fw = Noid.FIELD_W * k
                   var fh = Noid.FIELD_H * k
 
-                  // Combo-reactive side energy rails (x1 cyan -> x2 violet -> x3 magenta -> x4 gold)
+                  // Combo gauges live in the side gutters, outside the arena frame,
+                  // so they never cross the paddle lane. If there is no gutter,
+                  // two short meters sit in the free band above the bricks.
                   if (!root.showTitle && root.neonRail.length >= 5) {
                     var railIdx = root.lives === 1 ? 4
                                 : (root.comboMult >= 4 ? 3
@@ -1847,15 +1863,37 @@ Item {
                     var railH = fh * railFrac
                     var railY = oy + fh - railH
                     var railPair = root.neonRail[railIdx]
-                    if (!root.reduceEffects) {
-                      ctx.fillStyle = railPair[0]
-                      ctx.fillRect(ox + 1 * k, railY, 6 * k, railH)
-                      ctx.fillRect(ox + fw - 7 * k, railY, 6 * k, railH)
+                    var gaugeW = 3
+                    var gaugeGap = 2
+                    var framePad = Math.max(1.6, 1.8 * k)
+                    if (ox >= framePad + gaugeGap + gaugeW + 1) {
+                      var leftGx = ox - framePad - gaugeGap - gaugeW
+                      var rightGx = ox + fw + framePad + gaugeGap
+                      ctx.fillStyle = "rgba(180, 200, 255, 0.10)"
+                      ctx.fillRect(leftGx, oy, gaugeW, fh)
+                      ctx.fillRect(rightGx, oy, gaugeW, fh)
+                      ctx.fillStyle = railPair[1]
+                      ctx.fillRect(leftGx, railY, gaugeW, railH)
+                      ctx.fillRect(rightGx, railY, gaugeW, railH)
+                    } else {
+                      var meterW = fw * 0.22
+                      var meterH = Math.max(2.5, 3 * k)
+                      var meterY = oy + 8 * k
+                      var fillW = meterW * railFrac
+                      ctx.fillStyle = "rgba(180, 200, 255, 0.10)"
+                      ctx.fillRect(ox + 10 * k, meterY, meterW, meterH)
+                      ctx.fillRect(ox + fw - 10 * k - meterW, meterY, meterW, meterH)
+                      ctx.fillStyle = railPair[1]
+                      ctx.fillRect(ox + 10 * k, meterY, fillW, meterH)
+                      ctx.fillRect(ox + fw - 10 * k - fillW, meterY, fillW, meterH)
                     }
-                    ctx.fillStyle = railPair[1]
-                    ctx.fillRect(ox + 2 * k, railY, 2.4 * k, railH)
-                    ctx.fillRect(ox + fw - 4.4 * k, railY, 2.4 * k, railH)
                   }
+
+                  ctx.save()
+                  ctx.beginPath()
+                  ctx.rect(ox + fieldItem.arenaInset, oy + fieldItem.arenaInset,
+                           fw - 2 * fieldItem.arenaInset, fh - 2 * fieldItem.arenaInset)
+                  ctx.clip()
 
                   var bricks = root.showTitle
                     ? (root.attractGame ? root.attractGame.bricks : [])
@@ -2261,6 +2299,7 @@ Item {
                     ctx.arc(abx, aby, abr * 0.78, 0, Math.PI * 2)
                     ctx.fill()
                   }
+                  ctx.restore()
                 }
               }
 
@@ -2300,6 +2339,18 @@ Item {
                 }
               }
 
+              // Clip paddle, bloom, and ball to the inner arena so they never
+              // cover the frame or spill into the letterbox.
+              Item {
+                id: arenaClip
+                objectName: "arenaClip"
+                z: 20
+                clip: true
+                x: fieldItem.ox + fieldItem.arenaInset
+                y: fieldItem.oy + fieldItem.arenaInset
+                width: Math.max(0, Noid.FIELD_W * fieldItem.k - 2 * fieldItem.arenaInset)
+                height: Math.max(0, Noid.FIELD_H * fieldItem.k - 2 * fieldItem.arenaInset)
+
               // Holographic Multi-Color Plasma Paddle (z: 20)
               Item {
                 id: paddleItem
@@ -2308,8 +2359,8 @@ Item {
                 visible: !root.showTitle && root.mode !== "over"
                 width: root.paddleW * fieldItem.k
                 height: Noid.PADDLE_H * fieldItem.k
-                x: fieldItem.ox + root.paddleX * fieldItem.k - width / 2
-                y: fieldItem.oy + (Noid.PADDLE_Y + root.paddleRecoil) * fieldItem.k
+                x: root.paddleX * fieldItem.k - width / 2 - fieldItem.arenaInset
+                y: (Noid.PADDLE_Y + root.paddleRecoil) * fieldItem.k - fieldItem.arenaInset
 
                 readonly property string hullAccent: root.laserActive ? "#FF1E6E"
                   : (root.catchActive ? root.neon.emerald
@@ -2481,10 +2532,10 @@ Item {
                 height: width
                 x: root.mode === "ready"
                    ? paddleItem.x + paddleItem.width / 2 - width / 2
-                   : fieldItem.ox + root.ballX * fieldItem.k - width / 2
+                   : root.ballX * fieldItem.k - width / 2 - fieldItem.arenaInset
                 y: root.mode === "ready"
                    ? paddleItem.y - height
-                   : fieldItem.oy + root.ballY * fieldItem.k - height / 2
+                   : root.ballY * fieldItem.k - height / 2 - fieldItem.arenaInset
 
                 // Hot-magenta outer aura
                 Rectangle {
@@ -2524,6 +2575,7 @@ Item {
                   color: "#FFFFFF"
                 }
               }
+              }
             }
 
             // Round Intro banner + launch prompt (mode === "ready" && !paused && !showTitle)
@@ -2532,7 +2584,7 @@ Item {
               z: 200
               visible: !root.showTitle && root.mode === "ready" && !root.paused
               anchors.horizontalCenter: parent.horizontalCenter
-              y: paddleItem.y - Style.space(76)
+              y: arenaClip.y + paddleItem.y - Style.space(76)
               width: Math.max(roundBannerCol.implicitWidth + 32, 230)
               height: roundBannerCol.implicitHeight + 16
               radius: 14
