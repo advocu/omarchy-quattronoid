@@ -265,6 +265,7 @@ Item {
   property bool laserActive: false
   property bool wideActive: false
   property bool catchActive: false
+  property bool ballCaught: false
   property bool slowActive: false
   property var activePowerupList: []
   property var brickView: []
@@ -790,6 +791,7 @@ Item {
     root.ballX = root.game.ballX
     root.ballY = root.game.ballY
     root.paddleX = root.game.paddleX
+    root.ballCaught = !!(root.game.balls && root.game.balls.length > 0 && root.game.balls[0].caught)
     root.paddleW = root.game.paddleW || Noid.PADDLE_W
     root.aimAngle = root.game.aimAngle
     root.combo = root.game.combo || 0
@@ -2359,7 +2361,11 @@ Item {
                 visible: !root.showTitle && root.mode !== "over"
                 width: root.paddleW * fieldItem.k
                 height: Noid.PADDLE_H * fieldItem.k
-                x: root.paddleX * fieldItem.k - width / 2 - fieldItem.arenaInset
+                // Visual only: stop the capsule a few px inside each arena wall so
+                // arenaClip never slices the rounded end-cap flat. Physics is unchanged.
+                readonly property real paddleWallGap: Math.max(4, 5 * fieldItem.k)
+                readonly property real rawX: root.paddleX * fieldItem.k - width / 2 - fieldItem.arenaInset
+                x: Math.max(paddleWallGap, Math.min(arenaClip.width - width - paddleWallGap, rawX))
                 y: (Noid.PADDLE_Y + root.paddleRecoil) * fieldItem.k - fieldItem.arenaInset
 
                 readonly property string hullAccent: root.laserActive ? "#FF1E6E"
@@ -2533,6 +2539,7 @@ Item {
                 x: root.mode === "ready"
                    ? paddleItem.x + paddleItem.width / 2 - width / 2
                    : root.ballX * fieldItem.k - width / 2 - fieldItem.arenaInset
+                     + (root.ballCaught ? paddleItem.x - paddleItem.rawX : 0)
                 y: root.mode === "ready"
                    ? paddleItem.y - height
                    : root.ballY * fieldItem.k - height / 2 - fieldItem.arenaInset
