@@ -16,7 +16,7 @@ import "Rounds.js" as Rounds
 Item {
   id: root
 
-  readonly property string buildTag: "0.2.0-c14"
+  readonly property string buildTag: "0.2.0-c15"
   property bool opened: false
   readonly property string selfId: "io.github.advocu.quattronoid"
 
@@ -28,7 +28,7 @@ Item {
   }
 
   Component.onCompleted: {
-    // quattronoid: build 0.2.0-c14
+    // quattronoid: build 0.2.0-c15
     console.log("quattronoid: build " + root.buildTag)
     root.buildNeonTables()
     root.initPools()
@@ -497,7 +497,7 @@ Item {
       root.ringX[ri] = 0; root.ringY[ri] = 0; root.ringLife[ri] = 0
       root.ringMax[ri] = 1; root.ringR0[ri] = 4; root.ringR1[ri] = 24; root.ringKind[ri] = 1
     }
-    var ts = root.trailSlots * 3
+    var ts = root.trailSlots * 6
     root.trailX = new Array(ts); root.trailY = new Array(ts); root.trailA = new Array(ts)
     for (var k = 0; k < ts; k++) {
       root.trailX[k] = 0; root.trailY[k] = 0; root.trailA[k] = 0
@@ -614,7 +614,7 @@ Item {
       }
       root.lastBallCount = gballs.length
       var head = root.trailHead
-      for (var bi = 0; bi < 3; bi++) {
+      for (var bi = 0; bi < 6; bi++) {
         var slot = bi * root.trailSlots + head
         if (bi < gballs.length && !gballs[bi].caught) {
           root.trailX[slot] = gballs[bi].x
@@ -2099,7 +2099,7 @@ Item {
                       var tIdx = (root.trailHead - 1 - ti + root.trailSlots) % root.trailSlots
                       var frac = 1.0 - (ti / trailMax)
                       var tCols = root.neonTrail[ti < 8 ? ti : 7]
-                      for (var bi = 0; bi < 3; bi++) {
+                      for (var bi = 0; bi < 6; bi++) {
                         var slot = bi * root.trailSlots + tIdx
                         if (root.trailA[slot] > 0) {
                           var tx = ox + root.trailX[slot] * k

@@ -130,7 +130,7 @@ check("forbidden names, offline patterns, Panel.qml checks", () => {
   assert(readme.includes("omarchy plugin remove io.github.advocu.quattronoid"), "README missing remove cmd");
   assert(readme.toLowerCase().includes("leaves"), "README must note remove leaves scores.json behind");
   const proofLogs = [
-    "quattronoid: build 0.2.0-c14",
+    "quattronoid: build 0.2.0-c15",
     "quattronoid: input key ok",
     "quattronoid: input mouse ok",
     "quattronoid: launch",
@@ -980,6 +980,137 @@ check("c14 audio follows default output (MediaDevices)", () => {
     const id = (b.match(/id\s*:\s*(\w+)/) || [])[1] || "?";
     assert(/\baudioDevice\s*:\s*mediaDevices\.defaultAudioOutput\b/.test(b), "SoundEffect " + id + " must bind audioDevice: mediaDevices.defaultAudioOutput");
   }
+});
+
+
+// 8. c15 cracked-arcade tuning invariants (speed, keyboard paddle, drops/pity/combo, multiball cap, laser, synergy, save of 6 balls)
+check("c15 cracked tuning invariants", () => {
+  assert(Noid.BASE_SPEED >= 350 * 1.18 && Noid.BASE_SPEED <= 350 * 1.22, "BASE_SPEED should be ~+18-22% over c14 (350), got " + Noid.BASE_SPEED);
+  assert(Noid.MAX_SPEED >= Noid.BASE_SPEED * 1.4, "MAX_SPEED must leave headroom for the round ramp");
+  assert(Noid.roundSpeed(12) > Noid.roundSpeed(1) && Noid.roundSpeed(12) <= Noid.MAX_SPEED, "round ramp invalid");
+  assert(Noid.KEY_PADDLE_SPEED >= Noid.PADDLE_SPEED * 1.2 && Noid.KEY_PADDLE_SPEED <= Noid.PADDLE_SPEED * 1.25 + 1e-9, "keyboard paddle should be ~+20-25%");
+  assert(Noid.DROP_CHANCE >= 0.30 && Noid.DROP_CHANCE <= 0.35, "drop chance should be ~30-35%");
+  assert(Noid.PITY_LIMIT <= 6 && Noid.PITY_LIMIT >= 4, "pity limit should be ~5-6 breaks");
+  assert(Noid.MAX_CAPSULES <= 3, "active capsules must stay capped for readability");
+  assert(Noid.MAX_BALLS === 6, "multiball cap should be 6");
+  assert(Noid.LASER_COOLDOWN <= 0.3 && Noid.LASER_SPEED > 640, "laser should be snappier and faster");
+  assert(Noid.CAPSULE_SPEED > 140, "capsules should fall faster");
+
+  // Keyboard paddle travel over 0.5 s beats the old 520 px/s
+  const gk = Noid.newGame(1501);
+  Noid.launch(gk);
+  gk.paddleX = 40;
+  const kx0 = gk.paddleX;
+  for (let i = 0; i < 30; i++) Noid.step(gk, 1 / 60, { right: true, left: false, targetX: null });
+  assert(gk.paddleX - kx0 > 520 * 0.5 * 0.9, "keyboard paddle too slow: moved " + (gk.paddleX - kx0).toFixed(1));
+
+  // Mouse stays 1:1
+  const gm = Noid.newGame(1502);
+  Noid.launch(gm);
+  Noid.step(gm, 1 / 60, { targetX: 333 });
+  assert(Math.abs(gm.paddleX - 333) < 1e-6, "mouse target must stay 1:1");
+
+  // Multiball: 1 -> 3 -> 6, never above 6, fan-out angles distinct
+  const gb = Noid.newGame(1503);
+  Noid.launch(gb);
+  Noid.applyPowerup(gb, "M");
+  assert(gb.balls.length === 3, "first M should make 3 balls, got " + gb.balls.length);
+  Noid.applyPowerup(gb, "M");
+  assert(gb.balls.length === 6, "second M should stack to 6 balls, got " + gb.balls.length);
+  Noid.applyPowerup(gb, "M");
+  assert(gb.balls.length === 6, "M must cap at 6 balls, got " + gb.balls.length);
+  const angs = gb.balls.map(b => Math.atan2(b.vx, -b.vy).toFixed(3));
+  assert(new Set(angs).size >= 5, "multiball fan-out angles should be distinct: " + angs.join(","));
+  for (const b of gb.balls) {
+    const spd = Math.hypot(b.vx, b.vy);
+    assert(Math.abs(spd - Noid.effectiveSpeed(gb)) < 0.5, "multiball speed drift " + spd);
+  }
+
+  // Saved 6-ball run restores
+  const snap6 = Noid.serializeState(gb);
+  const back6 = Noid.deserializeState(snap6);
+  assert(back6 && back6.balls.length === 6, "deserialize must accept a 6-ball save");
+  const snap7 = Noid.serializeState(gb);
+  snap7.balls.push(Object.assign({}, snap7.balls[0]));
+  assert(Noid.deserializeState(snap7) === null, "deserialize must reject more than 6 balls");
+
+  // Laser: duration and cooldown
+  const gl = Noid.newGame(1504);
+  Noid.launch(gl);
+  Noid.applyPowerup(gl, "L");
+  assert(gl.timers.laser >= 14, "laser duration should be >= 14s");
+  assert(Noid.fireLaser(gl) && gl.bolts.length === 2, "laser should fire twin bolts");
+  assert(Math.abs(gl.laserCooldown - Noid.LASER_COOLDOWN) < 1e-9, "laser cooldown not applied");
+  assert(Math.abs(gl.bolts[0].vy + Noid.LASER_SPEED) < 1e-9, "bolt speed mismatch");
+
+  // Synergy: W + L + F + C coexist
+  const gs = Noid.newGame(1505);
+  Noid.launch(gs);
+  Noid.applyPowerup(gs, "W");
+  Noid.applyPowerup(gs, "L");
+  Noid.applyPowerup(gs, "F");
+  Noid.applyPowerup(gs, "C");
+  Noid.applyPowerup(gs, "M");
+  assert(gs.timers.wide > 0 && gs.paddleW > Noid.PADDLE_W, "Wide lost after complementary catches");
+  assert(gs.timers.laser > 0, "Laser lost after complementary catches");
+  assert(gs.timers.shield > 0 && gs.shieldActive, "Shield lost after complementary catches");
+  assert(gs.timers.catch > 0, "Catch lost after complementary catches");
+  assert(gs.balls.length === 3, "M after synergy should still split to 3");
+
+  // Pity: with drops cleared every break, no gap exceeds PITY_LIMIT breaks
+  const gp = Noid.newGame(1506);
+  gp.mode = "play";
+  let gap = 0, maxGap = 0, drops = 0;
+  for (let i = 0; i < 600; i++) {
+    gp.capsules = [];
+    gp.comboMult = 1;
+    const before = gp.pityCount;
+    Noid.maybeDropCapsule(gp, 100, 100);
+    if (gp.capsules.length > 0) { drops++; gap = 0; }
+    else { gap++; maxGap = Math.max(maxGap, gap); }
+    void before;
+  }
+  assert(maxGap < Noid.PITY_LIMIT, "pity failed: " + maxGap + " breaks without a drop");
+  assert(drops / 600 > 0.3, "drop rate too low: " + (drops / 600).toFixed(3));
+
+  // Combo payoff: x3/x4 combo raises drop rate
+  function dropRate(mult) {
+    const g = Noid.newGame(1507 + mult);
+    g.mode = "play";
+    let d = 0;
+    for (let i = 0; i < 3000; i++) {
+      g.capsules = [];
+      g.comboMult = mult;
+      Noid.maybeDropCapsule(g, 100, 100);
+      if (g.capsules.length) d++;
+    }
+    return d / 3000;
+  }
+  const r1 = dropRate(1), r3 = dropRate(3), r4 = dropRate(4);
+  assert(r3 > r1 + 0.03, "combo x3 should raise drop rate: " + r1.toFixed(3) + " -> " + r3.toFixed(3));
+  assert(r4 > r3, "combo x4 should raise drop rate beyond x3");
+
+  // Capsule screen cap
+  const gc = Noid.newGame(1508);
+  gc.mode = "play";
+  for (let i = 0; i < 50; i++) { gc.pityCount = 99; Noid.maybeDropCapsule(gc, 100, 100); }
+  assert(gc.capsules.length <= Noid.MAX_CAPSULES, "capsule cap exceeded");
+
+  // Endgame momentum starts at <= 4 breakable bricks
+  const gt = Noid.newGame(1509);
+  gt.mode = "play";
+  const breakable = gt.bricks.filter(b => b.alive && b.type !== 9 && b.type !== 5);
+  for (let i = 4; i < breakable.length; i++) breakable[i].alive = false;
+  assert(Noid.remainingBreakableCount(gt.bricks) === 4, "setup");
+  assert(Noid.effectiveSpeed(gt) > Noid.roundSpeed(gt.round) * 1.05, "endgame boost missing at 4 bricks");
+  breakable[4].alive = true;
+  assert(Noid.remainingBreakableCount(gt.bricks) === 5, "setup 5");
+  assert(Math.abs(Noid.effectiveSpeed(gt) - Noid.roundSpeed(gt.round)) < 1e-6, "endgame boost should not apply at 5 bricks");
+
+  // Trails cover all 6 balls
+  const panel = readText("Panel.qml");
+  assert(panel.includes("root.trailSlots * 6"), "trail buffers must cover 6 balls");
+  assert(panel.includes('buildTag: "0.2.0-c15"'), "build tag not c15");
 });
 
 console.log(`${passed}/${total} checks passed`);

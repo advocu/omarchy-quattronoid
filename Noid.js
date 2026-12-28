@@ -7,10 +7,11 @@ var PADDLE_W = 72;
 var PADDLE_H = 12;
 var PADDLE_Y = 560;
 var PADDLE_SPEED = 520;
+var KEY_PADDLE_SPEED = 640;
 var BALL_R = 6;
 var BALL_HELD_Y = PADDLE_Y - BALL_R;
-var BASE_SPEED = 350;
-var MAX_SPEED = 520;
+var BASE_SPEED = 420;
+var MAX_SPEED = 630;
 var SUB_DT = 1 / 240;
 var MAX_DT = 0.05;
 var MIN_VY_DEG = 18;
@@ -21,18 +22,23 @@ var STALL_WATCHDOG_S = 12;
 var MAX_LIVES = 5;
 var EXTRA_LIFE_STEP = 10000;
 
-var CAPSULE_SPEED = 140;
+var CAPSULE_SPEED = 180;
 var CAPSULE_W = 24;
 var CAPSULE_H = 12;
-var MAX_CAPSULES = 2;
-var LASER_SPEED = 640;
-var LASER_COOLDOWN = 0.5;
+var MAX_CAPSULES = 3;
+var LASER_SPEED = 860;
+var LASER_COOLDOWN = 0.28;
 var MAX_BOLTS = 6;
 var BOLT_W = 3;
 var BOLT_H = 12;
 var SHIELD_Y = FIELD_H - 8;
 var COMBO_WINDOW = 2.5;
 var SLIDER_SPEED = 65;
+var MAX_BALLS = 6;
+var DROP_CHANCE = 0.32;
+var PITY_LIMIT = 6;
+var TAIL_BRICKS = 4;
+var LASER_DURATION = 14;
 
 var BRICK_COLS = 12;
 var BRICK_W = 36;
@@ -86,8 +92,8 @@ function remainingBreakableCount(bricks) {
 
 function effectiveSpeed(g) {
   var spd = roundSpeed(g.round);
-  if (remainingBreakableCount(g.bricks) <= 3) {
-    spd = Math.min(MAX_SPEED, spd * 1.08);
+  if (remainingBreakableCount(g.bricks) <= TAIL_BRICKS) {
+    spd = Math.min(MAX_SPEED, spd * 1.1);
   }
   if (g.timers && g.timers.slow > 0) {
     spd = Math.max(0.75 * BASE_SPEED, spd * 0.75);
@@ -185,7 +191,7 @@ function applyStallNudge(g, b) {
 }
 
 function applyTailAssist(g, b) {
-  if (remainingBreakableCount(g.bricks) > 3) return;
+  if (remainingBreakableCount(g.bricks) > TAIL_BRICKS) return;
   var best = null;
   var bestD2 = Infinity;
   for (var i = 0; i < g.bricks.length; i++) {
@@ -506,24 +512,42 @@ function resetCombo(g) {
 
 function pickCapsuleKind(g) {
   var r = nextRand(g) * 100;
-  if (r < 18) return "W";
-  if (r < 36) return "M";
-  if (r < 52) return "L";
-  if (r < 66) return "C";
-  if (r < 81) return "S";
-  if (r < 96) return "F";
+  if (r < 20) return "W";
+  if (r < 42) return "M";
+  if (r < 62) return "L";
+  if (r < 77) return "F";
+  if (r < 87) return "C";
+  if (r < 96) return "S";
   return "+";
 }
 
 function maybeDropCapsule(g, bx, by) {
   if (!g.capsules || g.capsules.length >= MAX_CAPSULES) return;
   g.pityCount = (g.pityCount || 0) + 1;
-  if (g.pityCount >= 12 || nextRand(g) < 0.14) {
+  var chance = DROP_CHANCE;
+  if ((g.comboMult || 1) >= 4) chance += 0.12;
+  else if ((g.comboMult || 1) >= 3) chance += 0.08;
+  if (g.pityCount >= PITY_LIMIT || nextRand(g) < chance) {
     g.pityCount = 0;
     var kind = pickCapsuleKind(g);
     g.capsules.push({ x: bx, y: by, vy: CAPSULE_SPEED, kind: kind });
     g.events.push({ type: "powerup_drop", x: bx, y: by, tier: 0, combo: g.combo, kind: kind });
   }
+}
+
+function makeSplitBall(g, src, ang) {
+  var nb = {
+    x: src.x,
+    y: src.y,
+    vx: g.speed * Math.sin(ang),
+    vy: -g.speed * Math.cos(ang),
+    paddleCooldown: src.paddleCooldown,
+    caught: false,
+    catchOffset: 0,
+    catchTimer: 0
+  };
+  enforceBallVelocity(g, nb);
+  return nb;
 }
 
 function applyPowerup(g, kind) {
@@ -534,35 +558,63 @@ function applyPowerup(g, kind) {
     g.paddleX = clamp(g.paddleX, g.paddleW / 2, FIELD_W - g.paddleW / 2);
   } else if (kind === "M") {
     var cur = g.balls.slice();
-    for (var i = 0; i < cur.length && g.balls.length < 3; i++) {
-      var src = cur[i];
-      if (src.caught) {
-        src.caught = false;
-        src.catchTimer = 0;
-        src.vx = 0;
-        src.vy = -g.speed;
-        enforceBallVelocity(g, src);
+    for (var i = 0; i < cur.length; i++) {
+      var src0 = cur[i];
+      if (src0.caught) {
+        src0.caught = false;
+        src0.catchTimer = 0;
+        src0.vx = 0;
+        src0.vy = -g.speed;
+        enforceBallVelocity(g, src0);
       }
-      var baseAng = Math.atan2(src.vx, -src.vy);
-      var offsets = [-0.38, 0.38];
-      for (var k = 0; k < offsets.length && g.balls.length < 3; k++) {
-        var na = baseAng + offsets[k];
-        var nb = {
-          x: src.x,
-          y: src.y,
-          vx: g.speed * Math.sin(na),
-          vy: -g.speed * Math.cos(na),
-          paddleCooldown: src.paddleCooldown,
-          caught: false,
-          catchOffset: 0,
-          catchTimer: 0
-        };
-        enforceBallVelocity(g, nb);
+    }
+    if (g.balls.length < 3) {
+      // First catch: split up to 3 balls with the classic +/-0.38 rad fan.
+      for (var j = 0; j < cur.length && g.balls.length < 3; j++) {
+        var srcA = cur[j];
+        var baseA = Math.atan2(srcA.vx, -srcA.vy);
+        var offsets = [-0.38, 0.38];
+        for (var k = 0; k < offsets.length && g.balls.length < 3; k++) {
+          g.balls.push(makeSplitBall(g, srcA, baseA + offsets[k]));
+        }
+      }
+    } else if (g.balls.length < MAX_BALLS) {
+      // Later catches: add up to 3 balls, each aimed into the widest heading gap
+      // between existing balls travelling the same vertical way, so paths never overlap.
+      var want = Math.min(MAX_BALLS, g.balls.length + 3);
+      var guard = 0;
+      while (g.balls.length < want && guard < 12) {
+        guard++;
+        var srcB = cur[guard % cur.length];
+        var up = srcB.vy < 0;
+        var heads = [];
+        for (var e = 0; e < g.balls.length; e++) {
+          if ((g.balls[e].vy < 0) === up) heads.push(Math.atan2(g.balls[e].vx, Math.abs(g.balls[e].vy)));
+        }
+        heads.sort(function (a, b) { return a - b; });
+        var maxTilt = (Math.PI / 2) - (MIN_VY_DEG * Math.PI) / 180;
+        var bestAng = Math.atan2(srcB.vx, -srcB.vy);
+        var bestGap = -1;
+        var steps = 48;
+        for (var q = 0; q <= steps; q++) {
+          var cand = -maxTilt + (2 * maxTilt * q) / steps;
+          var gap = Infinity;
+          for (var h = 0; h < heads.length; h++) gap = Math.min(gap, Math.abs(cand - heads[h]));
+          // Prefer headings near the source ball when gaps tie
+          if (gap > bestGap + 1e-6) {
+            bestGap = gap;
+            bestAng = cand;
+          }
+        }
+        var nb = makeSplitBall(g, srcB, bestAng);
+        if (!up) {
+          nb.vy = -nb.vy;
+        }
         g.balls.push(nb);
       }
     }
   } else if (kind === "L") {
-    g.timers.laser = 10;
+    g.timers.laser = LASER_DURATION;
   } else if (kind === "C") {
     g.timers.catch = 12;
   } else if (kind === "S") {
@@ -773,7 +825,7 @@ function substep(g, subDt, input, events) {
       g.targetX = null;
       g.keyHoldTime = (g.keyHoldTime || 0) + subDt;
       var ramp = 0.55 + 0.45 * clamp(g.keyHoldTime / 0.08, 0, 1);
-      g.paddleX = clamp(g.paddleX + move * PADDLE_SPEED * ramp * subDt, minX, maxX);
+      g.paddleX = clamp(g.paddleX + move * KEY_PADDLE_SPEED * ramp * subDt, minX, maxX);
     } else {
       g.keyHoldTime = 0;
     }
@@ -1394,7 +1446,7 @@ function deserializeState(data) {
     if (!isFinite(data.lives) || data.lives < 1 || data.lives > MAX_LIVES) return null;
     if (!isFinite(data.round) || data.round < 1) return null;
     if (!isFinite(data.paddleX) || !isFinite(data.paddleW) || data.paddleW <= 0) return null;
-    if (!Array.isArray(data.balls) || data.balls.length === 0 || data.balls.length > 3) return null;
+    if (!Array.isArray(data.balls) || data.balls.length === 0 || data.balls.length > MAX_BALLS) return null;
     if (!Array.isArray(data.bricks) || data.bricks.length === 0) return null;
 
     var ballsIn = [];
